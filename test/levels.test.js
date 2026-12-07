@@ -1,0 +1,89 @@
+// Verifies every level: answer keys evaluate without errors, grade as correct,
+// and the checker catches common mistakes.
+require('../public/engine.js');
+require('../public/model.js');
+require('../public/levels.js');
+const MC = globalThis.MC;
+let fails = 0;
+const fail = (m) => { fails++; console.log('  FAIL', m); };
+
+for (const def of MC.levels) {
+  const sheet = MC.buildLevel(def);
+  const get = MC.makeGetter(sheet, { mode: 'ref' });
+  console.log(`\n${def.id}: ${sheet.targets.length} targets, ${sheet.inputs.length} inputs`);
+  for (const k of sheet.targets) {
+    const c = sheet.cells.get(k);
+    const v = get(c.r, c.c);
+    if (MC.isErr(v) || typeof v !== 'number') fail(`${c.addr} ${c.name} = ${JSON.stringify(v)}`);
+    const g = MC.gradeCell(sheet, k, MC.readEntry(c.sol));
+    if (!g.ok) fail(`answer key not accepted at ${c.addr}: ${g.title} ${g.issues.join(' | ')}`);
+    // hardcoded correct value must be rejected
+    const h = MC.gradeCell(sheet, k, MC.readEntry(String(v)));
+    if (h.ok || h.status !== 'hardcode') fail(`hardcode accepted at ${c.addr}`);
+  }
+  for (const c of sheet.cells.values()) if (c.kind === 'given') { const v = get(c.r, c.c); if (MC.isErr(v)) fail(`given ${c.addr} = ${v.err}`); }
+  // key outputs
+  const show = (k) => { const r = sheet.rowOf[k]; if (r === undefined) return; const vals = []; for (let cc = 1; cc < sheet.ncols; cc++) { const v = get(r, cc); if (v !== null) vals.push(typeof v === 'number' ? +v.toFixed(4) : v); } console.log(`  ${k}: ${vals.join(', ')}`); };
+  ({ warmup: ['op', 'gm'], is: ['rev', 'ni', 'nm'], bscf: ['cash', 'chk', 'netcf'], wacc: ['ke', 'wacc'], dcf: ['ufcf', 'ev', 'pxs', 'tvp'], lbo: ['speq', 'ed', 'moic', 'irr'], comps: ['med', 'px1', 'px2', 'mid'] }[def.id] || []).forEach(show);
+}
+
+// Mistake detection on the IS level
+const is = MC.buildLevel(MC.levels.find((l) => l.id === 'is'));
+const at = (a) => { const { r, c } = { r: +a.slice(1) - 1, c: a.charCodeAt(0) - 65 }; return MC.key(r, c); };
+const rr = (k) => is.rowOf[k] + 1;
+function expect(cellAddr, formula, status, needle) {
+  const g = MC.gradeCell(is, at(cellAddr), MC.readEntry(formula));
+  const text = g.title + ' | ' + g.issues.join(' | ');
+  const good = g.status === status && (!needle || text.includes(needle));
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${cellAddr} ${formula} -> ${text}`);
+  if (!good) fails++;
+}
+console.log('\nmistake detection:');
+expect(`D${rr('rev')}`, `=C${rr('rev')}*(1+0.08)`, 'fragile', 'You typed 0.08');
+expect(`D${rr('rev')}`, `=C${rr('rev')}*(1+C${rr('g')})`, 'wrong', 'Period mismatch');
+expect(`D${rr('rev')}`, `=D${rr('rev')}*(1+D${rr('g')})`, 'error', 'Circular');
+expect(`D${rr('gp')}`, `=D${rr('cogs')}-D${rr('rev')}`, 'wrong', 'sign is flipped');
+expect(`D${rr('ebm')}`, `=D${rr('ebitda')}/D${rr('rev')}*100`, 'wrong', 'factor of 100');
+expect(`D${rr('ebitda')}`, `=D${rr('gp')}-D${rr('da')}`, 'wrong', 'Missing a driver');
+expect(`D${rr('taxes')}`, `=D${rr('ebt')}*25%`, 'fragile', 'Tax rate');
+expect(`D${rr('ni')}`, `=SUMM(D1)`, 'error', 'SUMM');
+expect(`D${rr('ebm')}`, `=D${rr('ebitda')}/D1`, 'error', 'DIV/0');
+expect(`D${rr('gp')}`, `=D${rr('rev')}-D${rr('cogs')}`, 'ok');
+expect(`D${rr('gp')}`, `=SUM(D${rr('rev')})-D${rr('cogs')}`, 'ok');
+
+// Alternative valid answers and more diagnostics on other levels
+function check(levelId, rowKey, col, formula, status, needle) {
+  const sh = MC.buildLevel(MC.levels.find((l) => l.id === levelId));
+  const k = MC.key(sh.rowOf[rowKey], col);
+  const g = MC.gradeCell(sh, k, MC.readEntry(formula));
+  const text = g.title + ' | ' + g.issues.join(' | ');
+  const good = g.status === status && (!needle || text.includes(needle));
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${levelId}.${rowKey} ${formula} -> ${text}`);
+  if (!good) fails++;
+}
+console.log('\nalternatives & diagnostics:');
+const D = MC.buildLevel(MC.levels.find((l) => l.id === 'dcf')).rowOf;
+check('dcf', 'spv', 1, `=NPV(B3,B${D.ufcf + 1}:F${D.ufcf + 1})`, 'ok');
+check('dcf', 'pvtv', 1, `=B${D.tv + 1}/(1+B3)^5`, 'ok');
+check('dcf', 'df', 2, '=1/(1+C3)^C10', 'wrong', 'anchor it as $B$3');
+check('dcf', 'nopat', 2, `=B${D.ebit + 1}*(1-$B$5)`, 'wrong', 'Period mismatch');
+const W = MC.buildLevel(MC.levels.find((l) => l.id === 'wacc')).rowOf;
+check('wacc', 'wd', 1, `=1-B${W.we + 1}`, 'ok');
+check('comps', 'p1', 6, '=D3+E3+F3', 'wrong', 'Check the sign on Northwind Foods (Cash)');
+const L = MC.buildLevel(MC.levels.find((l) => l.id === 'lbo')).rowOf;
+check('lbo', 'fcf', 1, `=B${L.ebitda + 1}-B${L.int + 1}-B${L.tx + 1}-B${L.capex + 1}-B${L.dnwc + 1}-B${L.da + 1}`, 'wrong', "D&A (Year 1) doesn't belong");
+check('lbo', 'irr', 1, `=B${L.moic + 1}^(1/5)-1`, 'ok');
+const B = MC.buildLevel(MC.levels.find((l) => l.id === 'bscf')).rowOf;
+check('bscf', 'car', 2, `=C${B.ar + 1}-B${B.ar + 1}`, 'wrong', 'sign is flipped');
+
+// engine spot checks
+const ev = (f) => MC.evaluate(MC.parse(f), () => null);
+const eq = (f, want) => { const v = ev(f); const good = JSON.stringify(v) === JSON.stringify(want) || (typeof v === 'number' && Math.abs(v - want) < 1e-9); console.log(`${good ? 'ok  ' : 'FAIL'} ${f} = ${JSON.stringify(v)}`); if (!good) fails++; };
+console.log('\nengine:');
+eq('=-2^2', 4); eq('=2^-1', 0.5); eq('=1+2*3', 7); eq('=(1+2)*3', 9); eq('=5%', 0.05); eq('=IF(1>2,"a","b")', 'b');
+eq('=ROUND(2.345,2)', 2.35); eq('=NPV(0.1,100,100)', 100 / 1.1 + 100 / 1.21); eq('=1/0', { err: '#DIV/0!' });
+eq('=MAX(3,9,2)', 9); eq('=MEDIAN(1,5,3,4)', 3.5);
+console.log(MC.shiftFormula('=C5*(1+$B$3)+D$2+SUM(B1:C1)+LOG10(2)', 1, 1));
+console.log(MC.shiftFormula('=B1', 0, -1));
+console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');
+process.exit(fails ? 1 : 0);

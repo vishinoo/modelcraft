@@ -1,0 +1,10 @@
+{
+  "name": "modelcraft",
+  "version": "1.0.0",
+  "description": "A hands-on financial modeling trainer: three-statement models, DCF, LBO and comps against the clock.",
+  "private": true,
+  "scripts": {
+    "start": "node start.js",
+    "test": "node test/levels.test.js"
+  }
+}

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modelcraft</title>
+  <meta name="description" content="A hands-on financial modeling trainer. Build three-statement models, DCFs, LBOs and comps against the clock.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" id="homeBtn" type="button" aria-label="Modelcraft home">Modelcraft</button>
+    <div class="crumb" id="crumb"></div>
+    <div class="run" id="run" hidden>
+      <span class="pen" id="pen" title="Time penalties from hints and filled answers"></span>
+      <span class="clock" id="clock" aria-live="off">0:00.0</span>
+    </div>
+  </header>
+
+  <main id="home" class="home">
+    <section class="hero">
+      <h1>Build the model.<br>Beat the clock.</h1>
+      <p>Modelcraft is a modeling gym. Each level is a live spreadsheet with yellow cells for you to fill. Type real formulas, and the checker stress-tests them against shifted assumptions, so a hardcoded number or a reference to the wrong year can't sneak through.</p>
+      <div class="hero-actions">
+        <button class="btn primary" id="startFirst" type="button">Start the warm-up</button>
+        <span class="legend"><i class="sw sw-in"></i>Input <i class="sw sw-fx"></i>Formula <i class="sw sw-tg"></i>Yours to fill</span>
+      </div>
+    </section>
+    <section class="levels" aria-label="Levels">
+      <table class="lvtable" id="levelTable"></table>
+    </section>
+    <section class="howto">
+      <h2>Keyboard</h2>
+      <dl class="keys">
+        <div><dt>=</dt><dd>Start a formula, then click cells to point at them</dd></div>
+        <div><dt>F4</dt><dd>Cycle $ anchors on the reference at the cursor</dd></div>
+        <div><dt>Ctrl R / Ctrl D</dt><dd>Fill right / fill down across a selection</dd></div>
+        <div><dt>Ctrl C / Ctrl V</dt><dd>Copy and paste. References shift like in Excel</dd></div>
+        <div><dt>F2</dt><dd>Edit the selected cell</dd></div>
+        <div><dt>Ctrl Z / Ctrl Y</dt><dd>Undo / redo</dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <main id="play" class="play" hidden>
+    <div class="workarea">
+      <section class="sheetcol">
+        <div class="fxbar">
+          <span class="namebox" id="nameBox">A1</span>
+          <label class="fxlabel" for="fx">fx</label>
+          <input id="fx" class="fx" spellcheck="false" autocomplete="off" aria-label="Formula bar">
+        </div>
+        <div class="fxmsg" id="fxMsg" role="alert"></div>
+        <div class="toolbar">
+          <button class="tbtn" id="fillR" type="button" title="Ctrl R">Fill right</button>
+          <button class="tbtn" id="fillD" type="button" title="Ctrl D">Fill down</button>
+          <button class="tbtn" id="undoBtn" type="button" title="Ctrl Z">Undo</button>
+          <button class="tbtn" id="redoBtn" type="button" title="Ctrl Y">Redo</button>
+          <span class="tsep"></span>
+          <button class="tbtn" id="briefBtn" type="button">Brief</button>
+          <button class="tbtn" id="restartBtn" type="button">Restart</button>
+          <span class="progress" id="progress"></span>
+        </div>
+        <div class="gridwrap" id="gridWrap" tabindex="0" aria-label="Spreadsheet">
+          <table class="grid" id="grid"></table>
+          <input id="cellEditor" class="cell-editor" spellcheck="false" autocomplete="off" hidden aria-label="Cell editor">
+        </div>
+      </section>
+      <aside class="side">
+        <section class="inspector" id="inspector" aria-live="polite"></section>
+        <section class="splits">
+          <h2>Splits</h2>
+          <ol id="splits"></ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="introDlg" class="dlg"></dialog>
+  <dialog id="doneDlg" class="dlg"></dialog>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="engine.js"></script>
+  <script src="model.js"></script>
+  <script src="levels.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
