@@ -76,6 +76,34 @@ check('lbo', 'irr', 1, `=B${L.moic + 1}^(1/5)-1`, 'ok');
 const B = MC.buildLevel(MC.levels.find((l) => l.id === 'bscf')).rowOf;
 check('bscf', 'car', 2, `=C${B.ar + 1}-B${B.ar + 1}`, 'wrong', 'sign is flipped');
 
+// Generated puzzles: story bosses and dailies over a month of dates
+require('../public/gen.js');
+require('../public/story.js');
+console.log('\ngenerated puzzles:');
+let genCount = 0;
+for (let i = 0; i < 30; i++) {
+  const ds = MC.addDays('2026-12-01', i);
+  const defs = [MC.daily(ds), ...MC.story.bosses.map((b, j) => MC.story.level(j, ds))];
+  for (const def of defs) {
+    const sh = MC.buildLevel(def);
+    const get = MC.makeGetter(sh, { mode: 'ref' });
+    genCount++;
+    if (!sh.targets.length) fail(`${def.id} has no targets`);
+    for (const k of sh.targets) {
+      const c = sh.cells.get(k);
+      const v = get(c.r, c.c);
+      if (typeof v !== 'number' || !isFinite(v)) { fail(`${def.id} ${c.addr} = ${JSON.stringify(v)}`); continue; }
+      if (!MC.gradeCell(sh, k, MC.readEntry(c.sol)).ok) fail(`${def.id} answer key rejected at ${c.addr}`);
+      if (MC.gradeCell(sh, k, MC.readEntry(String(v))).ok) fail(`${def.id} hardcode accepted at ${c.addr}`);
+    }
+    if (def.kind === 'three') for (let cc = 1; cc < sh.ncols; cc++) { const x = get(sh.rowOf.chk, cc); if (Math.abs(x) > 1e-6) fail(`${def.id} balance check ${x}`); }
+  }
+}
+const sameA = JSON.stringify(MC.generate('lbo', 'x', {}).rows), sameB = JSON.stringify(MC.generate('lbo', 'x', {}).rows);
+if (sameA !== sameB) fail('generator is not deterministic');
+if (JSON.stringify(MC.daily('2026-12-01').rows) === JSON.stringify(MC.daily('2026-12-02').rows)) fail('two days produced the same daily');
+console.log(`  ${genCount} puzzles checked`);
+
 // engine spot checks
 const ev = (f) => MC.evaluate(MC.parse(f), () => null);
 const eq = (f, want) => { const v = ev(f); const good = JSON.stringify(v) === JSON.stringify(want) || (typeof v === 'number' && Math.abs(v - want) < 1e-9); console.log(`${good ? 'ok  ' : 'FAIL'} ${f} = ${JSON.stringify(v)}`); if (!good) fails++; };

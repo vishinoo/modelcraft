@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%2313233f%22/%3E%3Cpath d=%22M8 12h16M8 20h16%22 stroke=%22%23ffc83d%22 stroke-width=%224%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -20,34 +21,47 @@
     </div>
   </header>
 
-  <main id="home" class="home">
-    <section class="hero">
-      <h1>Build the model.<br>Beat the clock.</h1>
-      <p>Modelcraft is a modeling gym. Each level is a live spreadsheet with yellow cells for you to fill. Type real formulas, and the checker stress-tests them against shifted assumptions, so a hardcoded number or a reference to the wrong year can't sneak through.</p>
-      <div class="hero-actions">
-        <button class="btn primary" id="startFirst" type="button">Start the warm-up</button>
+  <div class="shell" id="shell">
+    <nav class="sidebar" aria-label="Modes">
+      <a class="nav" href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M10 4v16"/></svg><span><b>Home</b><small>Today’s daily and lessons</small></span></a>
+      <a class="nav" href="#cup" data-page="cup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M10 14h4v3h-4zM8 20h8"/></svg><span><b>World Cup</b><small>Timed 1v1 boss races</small></span></a>
+      <a class="nav" href="#infinite" data-page="infinite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 7.5-7 11-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-7.5-7-11-7z"/></svg><span><b>Infinite</b><small>Endless practice</small></span></a>
+      <div class="side-foot" id="sideFoot"></div>
+    </nav>
+
+    <main id="home" class="page">
+      <section class="hero">
+        <h1>Build the model.<br>Beat the clock.</h1>
+        <p>Every level is a live spreadsheet. Fill the yellow cells with real formulas, and the checker stress-tests them against shifted assumptions, so a hardcoded number or the wrong year can’t sneak through.</p>
         <span class="legend"><i class="sw sw-in"></i>Input <i class="sw sw-fx"></i>Formula <i class="sw sw-tg"></i>Yours to fill</span>
-      </div>
-    </section>
-    <section class="levels" aria-label="Levels">
-      <table class="lvtable" id="levelTable"></table>
-    </section>
-    <section class="howto">
-      <h2>Keyboard</h2>
-      <dl class="keys">
-        <div><dt>=</dt><dd>Start a formula, then click cells to point at them</dd></div>
-        <div><dt>F4</dt><dd>Cycle $ anchors on the reference at the cursor</dd></div>
-        <div><dt>Ctrl R / Ctrl D</dt><dd>Fill right / fill down across a selection</dd></div>
-        <div><dt>Ctrl C / Ctrl V</dt><dd>Copy and paste. References shift like in Excel</dd></div>
-        <div><dt>F2</dt><dd>Edit the selected cell</dd></div>
-        <div><dt>Ctrl Z / Ctrl Y</dt><dd>Undo / redo</dd></div>
-      </dl>
-    </section>
-  </main>
+      </section>
+      <section class="daily" id="dailySec" aria-labelledby="dailyTitle"></section>
+      <h2 class="practice-h">Lessons</h2>
+      <p class="practice-p">Fixed numbers, unlimited retries. Learn each model here, then take it to the World Cup.</p>
+      <section class="levels" aria-label="Lessons">
+        <table class="lvtable" id="levelTable"></table>
+      </section>
+      <section class="howto">
+        <h2>Keyboard</h2>
+        <dl class="keys">
+          <div><dt>=</dt><dd>Start a formula, then click cells to point at them</dd></div>
+          <div><dt>F4</dt><dd>Cycle $ anchors on the reference at the cursor</dd></div>
+          <div><dt>Ctrl R / Ctrl D</dt><dd>Fill right / fill down across a selection</dd></div>
+          <div><dt>Ctrl C / Ctrl V</dt><dd>Copy and paste. References shift like in Excel</dd></div>
+          <div><dt>F2</dt><dd>Edit the selected cell</dd></div>
+          <div><dt>Ctrl Z / Ctrl Y</dt><dd>Undo / redo</dd></div>
+        </dl>
+      </section>
+    </main>
+
+    <main id="cup" class="page cup" hidden></main>
+    <main id="infinite" class="page inf" hidden></main>
+  </div>
 
   <main id="play" class="play" hidden>
     <div class="workarea">
       <section class="sheetcol">
+        <div class="race" id="race" hidden></div>
         <div class="fxbar">
           <span class="namebox" id="nameBox">A1</span>
           <label class="fxlabel" for="fx">fx</label>
@@ -65,6 +79,7 @@
           <span class="progress" id="progress"></span>
         </div>
         <div class="gridwrap" id="gridWrap" tabindex="0" aria-label="Spreadsheet">
+          <div class="ghost" id="ghost" hidden></div>
           <table class="grid" id="grid"></table>
           <input id="cellEditor" class="cell-editor" spellcheck="false" autocomplete="off" hidden aria-label="Cell editor">
         </div>
@@ -79,13 +94,19 @@
     </div>
   </main>
 
+  <div class="notifs" id="notifs" aria-live="polite"></div>
+  <div class="vs" id="vs" hidden></div>
   <dialog id="introDlg" class="dlg"></dialog>
   <dialog id="doneDlg" class="dlg"></dialog>
+  <dialog id="sceneDlg" class="scene" aria-label="Cutscene"></dialog>
   <div class="toast" id="toast" role="status"></div>
 
   <script src="engine.js"></script>
   <script src="model.js"></script>
   <script src="levels.js"></script>
+  <script src="gen.js"></script>
+  <script src="avatars.js"></script>
+  <script src="story.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

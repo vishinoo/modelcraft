@@ -1,0 +1,367 @@
+/* MODELCRAFT story mode: the Modeling World Cup. Seven timed 1v1 races against masters of finance.
+   Each boss builds the same model as you, at their own pace, and texts you about it.
+   Scene lines are [speaker, text]: 'n' narrator, 'y' you, 'b' this boss, or another boss's id.
+   {key} is replaced with that row's value from the finished model; {company}, {sector}, {acquirer} come from the puzzle.
+
+   Race chatter, by situation:
+     start    the gun goes off          trash    boss is a few cells ahead     gloat   boss is way ahead
+     angry    you're a few cells ahead  furious  you're way ahead              stumble boss makes a mistake
+     closing  boss is nearly done       panic    you're nearly done and ahead  ping    idle nagging
+     wrong / hardcode / error           the checker rejected your formula      hint / fill  you asked for help */
+(function (G) {
+  const MC = G.MC;
+
+  const bosses = [
+    {
+      id: 'founder', name: 'Brayden Blitz', title: 'Founder and Chief Visionary Officer, {company}',
+      facet: 'Venture and startups', model: 'Burn and runway', gen: 'startup', opts: { periods: 4, prebuilt: 0.5 },
+      pace: 2.6, color: '#e0582f', app: 'Text message',
+      quote: '“Runway is a mindset.”',
+      place: 'Monday, 11:52 PM. A coworking space that smells like oat-milk cold brew and broken dreams.',
+      intro: [
+        ['n', 'The Modeling World Cup. Seven masters of finance. Seven 1v1 races. One Golden Spreadsheet.'],
+        ['n', 'You are a first-year analyst with a laptop, a dream and no weekends. Round one.'],
+        ['b', 'Yo! You’re the analyst? Sick. Love that for you.'],
+        ['b', 'So {company} is pre-revenue. Well, post-revenue. Revenue-curious.'],
+        ['y', 'I heard you want a burn and runway model.'],
+        ['b', 'Bro, I can build it myself. I watched a 9-minute video on Excel.'],
+        ['b', 'Race me. Same model, same numbers. If I finish first, I’m CFO now too.'],
+        ['y', 'You’re already CEO.'],
+        ['b', 'And CTO. And Head of Vibes. Titles are free, bro. Let’s go.'],
+      ],
+      lines: {
+        start: ['3, 2, 1, BLITZSCALE', 'ok I’m opening Excel. which one is Excel'],
+        trash: ['bro I’m literally ahead of you and I don’t know what EBITDA stands for', 'you modelling or meditating', 'I type with my thumbs and I’m still winning'],
+        gloat: ['I’m so far ahead I’m announcing it on LinkedIn', 'should I raise a round off how far ahead I am'],
+        angry: ['wait how are you ahead', 'that’s not fair you went to a school', 'ok who taught you Ctrl R. was it my co-founder'],
+        furious: ['BRO. SLOW DOWN. I’M DOING A PIVOT', 'I’m reporting you to the accelerator', 'this is a hostile takeover of my ego'],
+        stumble: ['wait why does my runway say #DIV/0!', 'oops I typed my password into the cash row', 'brb my kombucha exploded'],
+        closing: ['almost done bro. just need to make the cash number go up somehow', 'two more cells and I’m a unicorn'],
+        panic: ['stop. stop. I’ll give you equity', 'what if we both win. like a merger. of vibes'],
+        ping: ['u up?', 'quick q: can runway be negative if we manifest hard', 'my co-founder says hi from Bali', 'if you lose I’m putting you in our pitch deck as “team”'],
+        wrong: ['that number is giving down round', 'lol nope. pivot', 'I’ve raised money on a napkin with better math'],
+        hardcode: ['typing numbers in? founder energy. still not a formula', 'hardcoding? that’s our whole pitch deck strategy'],
+        error: ['is #DIV/0! a new token? should we launch it', 'your formula just rugged'],
+        hint: ['asking for help? couldn’t be me. I learned finance from a podcast'],
+        fill: ['copying the answer key is literally our product strategy'],
+      },
+      win: [
+        ['n', 'You hit Enter on the last cell. Brayden is still typing “=SUM(” into the wrong sheet.'],
+        ['b', 'Wait. You’re done? With the WHOLE thing?'],
+        ['n', 'Runway: {runway} months.'],
+        ['b', '{runway} months? That’s… a lot less than infinity.'],
+        ['b', 'Okay. New plan. We pivot to selling your spreadsheet. You’re our Chief Spreadsheet Officer. Unpaid.'],
+        ['b', 'Someone in equity research wants a word. She’s… intense. She has two monitors and no friends.'],
+      ],
+      lose: [
+        ['b', 'DONE. First try. I’m literally a genius.'],
+        ['b', 'Told the board runway is vibes-based. They gave us another $20m.'],
+        ['b', 'Rematch whenever, bro. I’ll be in Tulum.'],
+      ],
+      loot: 'A fleece vest with a startup logo on it. Resale value: falling.',
+    },
+    {
+      id: 'research', name: 'Margo Multiples', title: 'Senior Analyst, Equity Research',
+      facet: 'Equity research', model: 'Trading comps', gen: 'comps', opts: { peers: 5, prebuilt: 0.5 },
+      pace: 2.3, color: '#8a3ffc', app: 'Email',
+      quote: '“Every stock is a Buy if you pick the right peers.”',
+      place: 'Tuesday, 6:15 AM. The research floor. Morning meeting in 45 minutes.',
+      intro: [
+        ['b', 'You beat the founder? Cute. He thinks P/E is a gym class.'],
+        ['b', 'I cover {sector}. Forty-one stocks. Forty-one Buy ratings.'],
+        ['y', 'All of them?'],
+        ['b', 'Conviction, darling. Comps on {company}. Both of us. Right now.'],
+        ['b', 'I’ve built four thousand comp sheets. I could do this one asleep. I usually am.'],
+        ['y', 'May the best analyst win.'],
+        ['b', 'Oh, I will. And then I’ll publish a note about it.'],
+      ],
+      lines: {
+        start: ['Starting. Try to keep up. Or don’t. Either way I’m publishing.', 'Clock’s running. So is my price target.'],
+        trash: ['I’m ahead. Upgrading myself to Strong Buy.', 'Your pace is “Underweight”.', 'I’d initiate coverage on your speed but there’s nothing to cover.'],
+        gloat: ['I’ve finished the peers. You’ve finished… blinking.', 'I am so far ahead I’ve started the footnotes.'],
+        angry: ['Excuse me. Who is ahead right now. Explain yourself.', 'You are outperforming consensus. Stop that.'],
+        furious: ['I am DOWNGRADING YOU.', 'This is a compliance issue. Nobody is faster than me without insider information.'],
+        stumble: ['My Bloomberg-adjacent terminal froze. Unrelated to losing.', 'Accidentally comped a dog food company to a bank. Fixing.'],
+        closing: ['Two cells left. Drafting the press release.', 'Wrapping up. My price target is “up”.'],
+        panic: ['Wait, wait. What if we excluded a peer. Specifically you.', 'Fine. Maintain pace. MY pace.'],
+        ping: ['RE: RE: RE: comps — any update?', 'Per my last email.', 'Moving the morning meeting up 10 minutes. Unrelated to you. Mostly.', 'Just circling back on my circle back.'],
+        wrong: ['Wrong. And not even in a way I could spin.', 'I’d downgrade that formula, but I don’t do downgrades.'],
+        hardcode: ['Only I am allowed to make up numbers.', 'A hardcode. In a comp sheet. In MY building.'],
+        error: ['That error is going in the footnotes. Size 6 font.', 'Bold of you to error before my coffee.'],
+        hint: ['A hint? I’ll send my 90-page initiation report. Read it by lunch.'],
+        fill: ['Pulling from the answer key. I call that “channel checks”.'],
+      },
+      win: [
+        ['n', 'You finish. Margo is still arguing with a peer about its fiscal year end.'],
+        ['b', 'Impossible. I’ve been doing this since dial-up.'],
+        ['n', 'Midpoint implied price {mid}. Upside to today’s price: {up}.'],
+        ['b', '{mid}. I’ll call that “fairly valued with upside optionality”. Maintain Buy.'],
+        ['b', 'Go see Carl in leveraged finance. Bring a helmet. He hasn’t smiled since 2008.'],
+      ],
+      lose: [
+        ['b', 'Done. Published. Distributed to 4,000 clients. None of them read it.'],
+        ['b', 'Come back when you can comp in your sleep. Like me. I sleep at my desk.'],
+      ],
+      loot: 'A signed 90-page initiation report. Nobody has read past page 4.',
+    },
+    {
+      id: 'credit', name: 'Covenant Carl', title: 'Managing Director, Leveraged Finance',
+      facet: 'Credit', model: 'Debt schedule and covenants', gen: 'credit', opts: { prebuilt: 0.4 },
+      pace: 2.1, color: '#2b7a4b', app: 'Desk chat',
+      quote: '“Adjusted EBITDA is a state of mind.”',
+      place: 'Friday, 7:58 PM. The leveraged finance desk. Everyone else left at 7:57.',
+      intro: [
+        ['b', 'Equity people. Always talking about upside. You know what I like? Getting my money back.'],
+        ['b', '{company} wants a term loan. Debt schedule, sweep, covenants. Five years.'],
+        ['b', 'I’ve built more debt schedules than you’ve had hot meals.'],
+        ['y', 'Is that a challenge?'],
+        ['b', 'It’s a race. You lose, you’re on my desk for the weekend. Every weekend.'],
+        ['b', 'Opening debt for interest. If I see a circular reference I’m charging you a fee.'],
+      ],
+      lines: {
+        start: ['clock’s running. so is the interest.', 'go. and don’t make it circular.'],
+        trash: ['I’m ahead. like a senior secured lender. as usual.', 'you’re subordinated, kid.', 'you model like a PIK note. nothing for years.'],
+        gloat: ['I’ve finished the sweep. you’re still on page one of the credit agreement.', 'I’m so far ahead I’m charging you an amendment fee.'],
+        angry: ['you’re ahead? that’s an event of default.', 'who approved this pace. not me. I approve nothing.'],
+        furious: ['I AM CALLING THE LOAN.', 'cross-default on my patience. TRIGGERED.'],
+        stumble: ['typed 50 bps as 50%. the borrower would’ve been thrilled.', 'my keyboard died. I’ve been using it since the 2008 refi.'],
+        closing: ['two cells. covenants tested. smell that? that’s seniority.', 'almost done. go home. oh wait.'],
+        panic: ['fine. FINE. I’ll waive it. for a fee.', 'let’s amend and extend this race.'],
+        ping: ['where are we on this', 'rates moved 5 bps. adjust nothing. just letting you know I noticed.', 'their CFO says EBITDA is “basically” higher. ignoring.', 'reminder: opening debt. OPENING.'],
+        wrong: ['doesn’t tie. I can feel my spread widening.', 'wrong. marking you down to 87 cents.'],
+        hardcode: ['a typed number in a debt schedule is an event of default', 'hardcodes are how covenants get “reset”. link it.'],
+        error: ['interest on closing debt? opening debt, rookie.', 'errors in a credit model. my favourite. said nobody.'],
+        hint: ['a hint. fine. 50 basis points.'],
+        fill: ['taking the answer is a PIK toggle on your dignity'],
+      },
+      win: [
+        ['n', 'Your covenant row lights up. Carl stares at his screen like it owes him money.'],
+        ['b', 'You beat me. On a Friday. On MY desk.'],
+        ['n', 'By year 5, {pctrep} of the term loan is repaid.'],
+        ['b', '{pctrep}. Clean. I’d lend to you. Senior secured. With a fee.'],
+        ['b', 'Next: the valuation guy. Doctor of something. He thinks terminal value is a personality.'],
+      ],
+      lose: [
+        ['b', 'Done. Tested. Repaid. Approved. I’m going home. Kidding. I live here.'],
+        ['b', 'Run it back. Interest is accruing.'],
+      ],
+      loot: 'A Lucite cube from a deal that restructured twice.',
+    },
+    {
+      id: 'valuation', name: 'Dr. Gordon Groth', title: 'Head of Valuation Advisory',
+      facet: 'Valuation', model: 'DCF with WACC', gen: 'dcf', opts: { prebuilt: 0.4 },
+      pace: 1.9, color: '#1f6feb', app: 'Email',
+      quote: '“90% of the value is terminal. Like my career.”',
+      place: 'Wednesday, 3:40 AM. The valuation war room. Three whiteboards, all of them say “TV”.',
+      intro: [
+        ['b', 'Ah, the analyst. Do you know why they named the growth model after me?'],
+        ['y', 'I’m fairly sure they didn’t.'],
+        ['b', 'SILENCE. Tonight we value {company}. Intrinsically. Spiritually. Competitively.'],
+        ['b', 'CAPM, WACC, free cash flow, terminal value. We both build it. The faster DCF wins.'],
+        ['b', 'I have a PhD. You have a lanyard.'],
+        ['y', 'The lanyard has never made a circular reference.'],
+        ['b', '…Begin.'],
+      ],
+      lines: {
+        start: ['Begin. And remember: discount your expectations.', 'Commencing. Intrinsically.'],
+        trash: ['I am ahead. My lead grows at a perpetual rate.', 'Your speed has a negative terminal value.', 'I have already discounted you back to the present. You are worth very little.'],
+        gloat: ['I am so far ahead my lead needs its own sensitivity table.', 'I have finished the WACC. You have finished nothing. Intrinsically.'],
+        angry: ['You are… ahead? That is not in my model.', 'Recalculating. Recalculating. RECALCULATING.'],
+        furious: ['I WILL RAISE YOUR DISCOUNT RATE TO 40%.', 'MY TERMINAL VALUE IS BEING THREATENED.'],
+        stumble: ['I divided by WACC minus g and the company is worth infinity. One moment.', 'My beta fell off the whiteboard.'],
+        closing: ['Nearly done. 87% of my lead is terminal value.', 'Two cells. I can taste the present value.'],
+        panic: ['Wait. What if we used a 0% discount rate. Then time does not exist. Then neither does losing.', 'Mid-year convention! I invoke the mid-year convention!'],
+        ping: ['A thought: what if terminal value were MORE.', 'Please confirm your WACC is between 7% and whatever I need.', 'I have prepared a 9×9 sensitivity table. Emotionally.', 'Do not round the beta. The beta is sacred.'],
+        wrong: ['Wrong. Even my sensitivity table cannot save that.', 'That number is not intrinsic. It is extrinsic.'],
+        hardcode: ['You typed it in? Anchor it and press F4 like a civilised person.', 'Hardcodes destroy intrinsic value.'],
+        error: ['Errors compound. Like cash flows, but worse.', 'An error. How… terminal.'],
+        hint: ['A hint? The answer is always in the terminal value.'],
+        fill: ['Filled from the key. That is extrinsic help.'],
+      },
+      win: [
+        ['n', 'You finish. Gordon is still debating the mid-year convention with a whiteboard.'],
+        ['b', 'You… discounted me.'],
+        ['n', 'Implied share price {pxs}. Terminal value is {tvp} of enterprise value.'],
+        ['b', '{tvp} in the terminal value. Exactly where it belongs. I am at peace.'],
+        ['b', 'The M&A bankers are next. They will tell you every deal is accretive. Every. Single. One.'],
+      ],
+      lose: [
+        ['b', 'Complete. Intrinsically superior.'],
+        ['b', 'I have discounted your career at 40% for lateness. Try again.'],
+      ],
+      loot: 'A whiteboard marker that only writes “terminal value”.',
+    },
+    {
+      id: 'banker', name: 'Sterling Synergy', title: 'Managing Director, M&A',
+      facet: 'Investment banking', model: 'Accretion / dilution', gen: 'mna', opts: { prebuilt: 0.3 },
+      pace: 1.75, color: '#b8860b', app: 'Text message',
+      quote: '“If it’s dilutive, it’s strategic.”',
+      place: 'Sunday, 2:11 AM. The M&A bullpen, 41st floor. Pitch book v47_FINAL_final2.',
+      intro: [
+        ['b', 'Kid. Love what I’m seeing. Haven’t seen anything yet. Love it.'],
+        ['b', 'Our client {acquirer} wants to buy {company}. The deal is accretive.'],
+        ['y', 'We haven’t run the numbers.'],
+        ['b', 'Which is why we’re racing. Fastest accretion / dilution wins. Loser fixes the logos on page 3.'],
+        ['b', 'I closed eleven deals last year. Nine of them were real.'],
+        ['b', 'Ready? Doesn’t matter. Go.'],
+      ],
+      lines: {
+        start: ['let’s gooooo. deal fever', 'clock’s on. client is “circling”'],
+        trash: ['I’m ahead. that’s called synergy', 'you’re dilutive to this race', 'I’d put your pace in the pitch book but nobody reads page 47'],
+        gloat: ['I’m so far ahead I’ve already sent the board deck', 'done with pro forma EPS. you done with your coffee?'],
+        angry: ['why are you ahead. who is your MD. I want to speak to your MD', 'this is NOT accretive to my mood'],
+        furious: ['I AM PUTTING YOU ON THE PITCH FOR A SPAC', 'THIS IS A HOSTILE TAKEOVER AND I DID NOT APPROVE IT'],
+        stumble: ['accidentally emailed the model to the target. it’s fine. it’s fine', 'oops. issued 4 billion new shares. undoing'],
+        closing: ['last cell. booking the closing dinner. you’re not invited', 'almost done. making it accretive by force'],
+        panic: ['ok what if we call it a merger of equals', 'can we schedule a call to discuss this call'],
+        ping: ['any updates?? client is calling', 'quick call? 2 mins (45 mins)', 'need it in 10. no rush', 'pls send in pdf AND excel AND printed AND framed'],
+        wrong: ['that’s dilutive to my patience', 'no. the client wants a different number. do it again but right'],
+        hardcode: ['typing synergies in by hand is MY job', 'hardcoded. fine for the pitch book, not for the model'],
+        error: ['an error before the board? this is how I lose the Lucite cube', 'fix that before the partner sees it. I’m the partner'],
+        hint: ['hint: turn my comments. all 300 of them'],
+        fill: ['filled from the key? let’s call that “precedent transactions”'],
+      },
+      win: [
+        ['n', 'Your accretion cell turns green. Sterling slowly closes his laptop.'],
+        ['b', 'Kid. You beat me. In my own bullpen. At 2 AM.'],
+        ['n', 'Pro forma EPS {pfeps}. Accretion / (dilution): {acc}.'],
+        ['b', '{acc}. I’ll say “accretive in year two, on an adjusted basis” and nobody will check.'],
+        ['b', 'The private equity guys want to meet you. Wear a vest. I’m not joking. I’m never joking.'],
+      ],
+      lose: [
+        ['b', 'Done. Accretive. Sent. Closing dinner is at a steakhouse you can’t afford.'],
+        ['b', 'Logos on page 3, champ. Then rematch.'],
+      ],
+      loot: 'A Lucite deal cube from a merger that hasn’t closed yet.',
+    },
+    {
+      id: 'pe', name: 'Preston Vance III', title: 'Managing Partner, Vestwood Capital',
+      facet: 'Private equity', model: 'Leveraged buyout', gen: 'lbo', opts: { prebuilt: 0.3 },
+      pace: 1.6, color: '#0f766e', app: 'Text message, sent from a yacht',
+      quote: '“Twenty percent IRR or no second boat.”',
+      place: 'Saturday, 9:30 AM. A video call. There are boats in the background.',
+      intro: [
+        ['b', 'Can you hear me? Bad signal on the boat. Kidding. It’s a yacht.'],
+        ['b', 'We’re buying {company}. Mostly with other people’s money. That’s the beauty of it.'],
+        ['b', 'Senior debt, a cash sweep, some notes with a coupon that would make you blush.'],
+        ['b', 'Here’s the game. We both build the LBO. If I win, you join my fund as an associate. Forever.'],
+        ['y', 'And if I win?'],
+        ['b', 'You get the vest. THE vest. Don’t make it weird.'],
+      ],
+      lines: {
+        start: ['go time. levering up', 'starting. the boat is my standing desk'],
+        trash: ['I’m ahead. that’s called multiple arbitrage', 'you model like a minority stake. no control', 'I’ve done this from a jet ski before'],
+        gloat: ['I’m so far ahead I’m planning the dividend recap', 'already at the exit. the exit is a beach'],
+        angry: ['you’re ahead? my LPs are going to hear about this. I won’t tell them', 'slow down. this isn’t a growth equity fund'],
+        furious: ['I AM SELLING THE BOAT. NO I’M NOT. BUT I’M MAD', 'YOU ARE DESTROYING MY CARRY'],
+        stumble: ['dropped my phone in the ocean. this is my backup phone. and my backup backup', 'wave hit. Excel sank. one sec'],
+        closing: ['two cells. booking the closing party in Nantucket', 'almost there. IRR looking yacht-shaped'],
+        panic: ['what if we co-invest. in losing. you do the losing', 'ok you can have a vest. not THE vest. a vest'],
+        ping: ['bad signal. did the IRR go up', 'LPs are asking. ignoring them from a jet ski', 'what if we just added another turn of leverage', 'sorry, in the Hamptons. still in the Hamptons'],
+        wrong: ['that return wouldn’t cover the boat’s fuel', 'wrong. my LPs will ask questions. I hate questions'],
+        hardcode: ['hardcoding the exit multiple is MY move', 'you typed it in. we call that “operational value creation”'],
+        error: ['an error? in my LBO? on a Saturday?', 'that error just cost me a basis point of carry'],
+        hint: ['hint: more leverage. the hint is always more leverage'],
+        fill: ['answer key? that’s a dividend recap on your integrity'],
+      },
+      win: [
+        ['n', 'You finish. On the call, Preston’s face freezes, though the wifi is fine.'],
+        ['b', 'You beat me. I’ve never lost anything. Except a boat. Two boats.'],
+        ['n', 'Exit at {moic} for an IRR of {irr}.'],
+        ['b', '{irr}. I’ll tell the LPs it’s top quartile. Every fund is top quartile.'],
+        ['n', 'A fleece vest arrives by courier. It is still warm, somehow.'],
+        ['b', 'One more. Max Drawdown wants you. Nobody comes back from Max the same. I came back with a vest.'],
+      ],
+      lose: [
+        ['b', 'Done. 3.1x. Booking the second boat.'],
+        ['b', 'Welcome to Vestwood. Kidding. Rematch. Bring sunscreen.'],
+      ],
+      loot: 'The vest.',
+    },
+    {
+      id: 'fund', name: 'Max Drawdown', title: 'Chief Investment Officer, Two & Twenty Capital',
+      facet: 'Hedge fund', model: 'Three-statement model', gen: 'three', opts: { prebuilt: 0.4 },
+      pace: 1.45, color: '#c12a2a', app: 'Terminal chat',
+      quote: '“I don’t model. I am the model.”',
+      place: 'The final. 4:00 PM, the trading floor. The closing bell rings. Nobody leaves.',
+      intro: [
+        ['n', 'The Golden Spreadsheet sits on a pedestal behind glass. Sharpe ratio: undefined.'],
+        ['b', 'Sit.'],
+        ['b', 'I’ve had nine analysts this year. Eight are now pursuing “personal ventures”.'],
+        ['b', 'Three statements. {company}. Fully linked. We race. Balance check zero or you’re out.'],
+        ['y', 'I’ve beaten six of you already.'],
+        ['b', 'They were sell side at heart. I am risk-adjusted.'],
+        ['b', 'I have never lost a race. I have never lost money. I have never smiled. Go.'],
+      ],
+      lines: {
+        start: ['Go.', 'Position opened.'],
+        trash: ['Ahead.', 'You are underperforming the index.', 'Your returns are uncorrelated with effort.'],
+        gloat: ['Up 20 cells. Compounding.', 'I could short your position and retire. Again.'],
+        angry: ['Behind? Me? Check the data feed.', 'Drawdown detected. In me. Unacceptable.'],
+        furious: ['RISK OFF. RISK OFF. EVERYONE RISK OFF.', 'I AM CALLING MY PRIME BROKER. ABOUT YOU.'],
+        stumble: ['Balance check says 0.1. Hunting the decimal. It will not survive.', 'Fat-fingered the cash row. Someone will be fired. Not me.'],
+        closing: ['Two cells. My PM is already bowing.', 'Nearly balanced. Like my soul.'],
+        panic: ['What if we hedge. You lose, I lose less.', 'I will offer you a pod. A small pod. A pod-ette.'],
+        ping: ['Position?', 'Market’s moving. You aren’t.', 'Risk check in 5.', 'I measure analysts in basis points.'],
+        wrong: ['Drawdown detected.', 'Negative alpha formula.', 'Wrong. Cutting your gross exposure.'],
+        hardcode: ['A plug. You plugged. In front of me.', 'Hardcoded balance sheets are how funds become documentaries.'],
+        error: ['Error. Your risk manager has been notified. That’s me.', 'Circular? That’s not leverage, that’s a loop.'],
+        hint: ['A hint costs you. Everything costs you. That’s the market.'],
+        fill: ['Answer key. Noted in your review. Which is now.'],
+      },
+      win: [
+        ['n', 'Your balance check reads 0.0. Every year. Max’s still reads 0.1.'],
+        ['b', '…'],
+        ['b', 'It balances.'],
+        ['b', 'Do you know how many models I’ve seen balance on the first try? Zero. Excluding mine. Which didn’t.'],
+        ['b', 'Take the trophy. And the corner office. Not my pod. Never my pod.'],
+      ],
+      lose: [
+        ['b', 'Balanced. Closed. You are flat. Flat is a position. A bad one.'],
+        ['b', 'Again.'],
+      ],
+      loot: 'The Golden Spreadsheet.',
+    },
+  ];
+
+  // One-off texts from life outside the World Cup.
+  const cameos = [
+    { name: 'Mom', app: 'Text message', letter: 'M', color: '#d9467a', text: 'Are you eating? You look thin in your LinkedIn photo.' },
+    { name: 'IT Help Desk', app: 'Email', letter: 'IT', color: '#475569', text: 'Your password expires in 2 days. It must contain a number, a symbol and a soul.' },
+    { name: 'Calendar', app: 'Calendar', letter: '31', color: '#2563eb', text: '“Quick sync” moved to 6:00 AM. Location: your desk, forever.' },
+    { name: 'Food delivery', app: 'Delivery', letter: 'F', color: '#16a34a', text: 'Your sad desk salad is 4 minutes away. Your driver says “hang in there”.' },
+    { name: 'Headhunter', app: 'Email', letter: 'H', color: '#9333ea', text: 'Exciting buy-side opportunity! 2-year associate program, 95 hours a week, great culture.' },
+    { name: 'Group chat', app: 'Text message', letter: 'G', color: '#0891b2', text: 'are u coming tonight? jk we know' },
+    { name: 'Your landlord', app: 'Text message', letter: 'L', color: '#b45309', text: 'Haven’t seen you in the apartment in 3 weeks. Are you alive. Rent is still due.' },
+    { name: 'Gym', app: 'Email', letter: 'G', color: '#dc2626', text: 'We miss you! Your membership has been active for 14 months. Visits: 1.' },
+  ];
+
+  const finale = [
+    ['n', 'Confetti made of shredded pitch books falls from the ceiling.'],
+    ['n', 'Seven masters of finance line up: a founder, an analyst, a lender, a doctor of something, a banker, a man in a vest, and a fund manager who has never smiled.'],
+    ['founder', 'Bro. BRO. Can I put you on our cap table.'],
+    ['research', 'Upgrading you to Strong Buy. Price target: unlimited.'],
+    ['credit', 'I’d lend to this person. Senior secured. No fee. Small fee.'],
+    ['valuation', 'Your terminal value is immense.'],
+    ['banker', 'Accretive. Immediately accretive. Day one.'],
+    ['pe', 'Keep the vest. You earned it.'],
+    ['fund', 'Fine. You are the market.'],
+    ['n', 'Max Drawdown smiles. Briefly. Markets wobble.'],
+    ['n', 'You lift the Golden Spreadsheet. A balance check is engraved on the base. It reads 0.0.'],
+    ['n', 'World champion of financial modeling. Tomorrow the masters come back with new numbers, and they want a rematch.'],
+  ];
+
+  const storyCache = new Map();
+  function storyLevel(i, ds) {
+    const b = bosses[i];
+    const k = `${b.id}:${ds}`;
+    if (storyCache.has(k)) return storyCache.get(k);
+    const def = MC.generate(b.gen, `story:${b.id}:${ds}`, { year: +ds.slice(0, 4), ...b.opts });
+    def.id = `story-${b.id}-${ds}`;
+    def.module = `Round ${i + 1}: ${b.facet}`;
+    storyCache.set(k, def);
+    return def;
+  }
+
+  MC.story = { bosses, finale, cameos, level: storyLevel };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
