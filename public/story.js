@@ -1,7 +1,7 @@
-/* MODELCRAFT story: you are the new analyst at Silvergirl & Co. Eight finance masters want its eight best clients.
-   Each one emails a challenge, your boss Victor trains you, and then you fight: a timed race on the same model.
-   Beat all eight and you play the champion, who turns out to be Victor.
-   Scene lines are [speaker, text, mood?]: 'n' narrator, 'y' you, 'v' Victor, 'b' this boss, or another boss's id.
+/* MODELCRAFT story: you are the new analyst at Silvergirl & Co. Nine finance masters want its nine best clients.
+   Each one emails a challenge, your manager Dave trains you, and then you fight: a timed race on the same model.
+   Beat all nine and you play the champion, who turns out to be Victor, the CFO.
+   Scene lines are [speaker, text, mood?]: 'n' narrator, 'y' you, 'd' Dave, 'v' Victor, 'b' this boss, or another boss's id.
    {key} is replaced with that row's value from the finished model; {company}, {sector}, {acquirer} come from the puzzle.
 
    Fight chatter, by situation:
@@ -14,20 +14,70 @@
 
   const bosses = [
     {
-      id: 'oldmoney', name: 'Winston Van Dorn', title: 'Fourth-generation investor, the Van Dorn family office',
-      facet: 'Family money', model: 'Burn and runway', gen: 'startup', opts: { periods: 4, prebuilt: 0.5 },
-      pace: 2.6, color: '#8a6a3a', app: 'Voicemail transcript',
-      quote: '“The money has been in the family since 1911. Please let it stay there.”',
-      scene: 'club',
-      mail: { subject: 'URGENT. Is it all gone?', time: '5:15 PM', body: ['Dear Silvergirl,', 'I have put a portion of the family money into {company}. I was told it has a runway. I assumed this meant an airport.', 'My man at the club says you people are too slow to look after it. So: burn and runway, you against me. If I finish first I move the account.', 'I have not slept since Thursday.', 'Winston Van Dorn IV'], tip: 'He has been nervous since 1987. He’s slow. If you lose to Winston, don’t come back up here.' },
-      place: 'Monday, 5:15 PM. A private club on the Upper East Side. The chairs are older than you are.',
+      id: 'founder', name: 'Brayden Blitz', title: 'Founder and Chief Visionary Officer, {company}',
+      facet: 'Venture and startups', model: 'Burn and runway', gen: 'startup', opts: { periods: 4, prebuilt: 0.5 },
+      pace: 2.7, color: '#d8562a', app: 'Text message',
+      quote: '“Runway is a mindset.”',
+      scene: 'cowork',
+      mail: { subject: 'u up? (re: firing you guys)', time: '11:52 PM', body: ['yo Silvergirl. Brayden here, founder of {company}.', 'do we even NEED a finance firm?? I watched a 9-minute video on Excel and I’m basically a CFO now.', 'race me. burn and runway, same numbers. if I finish first you’re off the account.', 'sent from my standing desk'], tip: 'He burns cash faster than he talks, and he talks a lot. Learn runway and he’s done. You’ve got this one.' },
+      place: 'Monday, 11:52 PM. A coworking space that smells like cold brew and broken dreams.',
       intro: [
         ['n', 'Round one. Client at stake: {company}.'],
+        ['b', 'Yo! You’re the new Silvergirl analyst? Sick. Love that for you.'],
+        ['b', 'So {company} is pre-revenue. Well, post-revenue. Revenue-curious.'],
+        ['y', 'We already do your finances. You need a burn and runway model.'],
+        ['b', 'Bro, I can build it myself. I watched a 9-minute video on Excel.'],
+        ['b', 'Race me. Same model, same numbers. If I finish first, Silvergirl’s fired and I’m CFO.'],
+        ['y', 'You’re already CEO.'],
+        ['b', 'And CTO. And Head of Vibes. Titles are free, bro. Let’s go.', 'smug'],
+      ],
+      lines: {
+        start: ['3, 2, 1, BLITZSCALE', 'ok I’m opening Excel. which one is Excel'],
+        trash: ['bro I’m literally ahead of you and I don’t know what EBITDA stands for', 'you modelling or meditating', 'I type with my thumbs and I’m still winning'],
+        gloat: ['I’m so far ahead I’m announcing it on LinkedIn', 'should I raise a round off how far ahead I am'],
+        angry: ['wait how are you ahead', 'that’s not fair you went to a school', 'ok who taught you Ctrl R. was it my co-founder'],
+        furious: ['BRO. SLOW DOWN. I’M DOING A PIVOT', 'I’m reporting you to the accelerator', 'this is a hostile takeover of my ego'],
+        stumble: ['wait why does my runway say #DIV/0!', 'oops I typed my password into the cash row', 'brb my kombucha exploded'],
+        closing: ['almost done bro. just need to make the cash number go up somehow', 'two more cells and I’m a unicorn'],
+        panic: ['stop. stop. I’ll give you equity', 'what if we both win. like a merger. of vibes'],
+        ping: ['u up?', 'quick q: can runway be negative if we manifest hard', 'my co-founder says hi from Bali', 'if you lose I’m putting you in our pitch deck as “team”'],
+        wrong: ['that number is giving down round', 'lol nope. pivot', 'I’ve raised money on a napkin with better math'],
+        hardcode: ['typing numbers in? founder energy. still not a formula', 'hardcoding? that’s our whole pitch deck strategy'],
+        error: ['is #DIV/0! a new token? should we launch it', 'your formula just rugged'],
+        hint: ['asking for help? couldn’t be me. I learned finance from a podcast'],
+        fill: ['copying the answer key is literally our product strategy'],
+      },
+      win: [
+        ['n', 'You hit Enter on the last cell. Brayden is still typing “=SUM(” into the wrong sheet.'],
+        ['b', 'Wait. You’re done? With the WHOLE thing?'],
+        ['n', 'Runway: {runway} months.'],
+        ['b', '{runway} months? That’s… a lot less than infinity.'],
+        ['b', 'Okay. New plan. We pivot to selling your spreadsheet. You’re our Chief Spreadsheet Officer. Unpaid.', 'idle'],
+        ['b', 'Oh, and one of my investors wants a word. Winston. He’s like a hundred, and he cries on calls.'],
+      ],
+      lose: [
+        ['b', 'DONE. First try. I’m literally a genius.'],
+        ['b', 'Told the board runway is vibes-based. They gave us another $20m.'],
+        ['b', 'Rematch whenever, bro. I’ll be in Tulum.'],
+      ],
+      after: [['d', 'You did it! One client saved! I told the whole floor. Well, I told the plant.', 'smug'], ['v', 'DIVIDEND. Why is there cheering?', 'angry'], ['d', 'No cheering, sir! …We’ll celebrate quietly. Eight challengers to go.']],
+      loot: 'A fleece vest with a startup logo on it. Resale value: falling.',
+    },
+    {
+      id: 'oldmoney', name: 'Winston Van Dorn', title: 'Fourth-generation investor, the Van Dorn family office',
+      facet: 'Family money', model: 'Family trust', gen: 'trust', opts: { prebuilt: 0.4 },
+      pace: 2.5, color: '#8a6a3a', app: 'Voicemail transcript',
+      quote: '“The money has been in the family since 1911. Please let it stay there.”',
+      scene: 'club',
+      mail: { subject: 'URGENT. Is it all gone?', time: '5:15 PM', body: ['Dear Silvergirl,', '{company} has fed my family since 1911. Last night I dreamt it was empty, and the dream had a chart in it.', 'My man at the club says you people are too slow to look after it. So: five years of the trust, you against me. If I finish first I move the account.', 'I have not slept since Thursday.', 'Winston Van Dorn IV'], tip: 'Don’t be nervous. Winston’s nervous enough for everyone. He’s slow, so take your time. Opening, gains, fees, spending, closing. Then inflation.' },
+      place: 'Monday, 5:15 PM. A private club on the Upper East Side. The chairs are older than you are.',
+      intro: [
+        ['n', 'Round two. Client at stake: {company}.'],
         ['b', 'You’re from Silvergirl? You’re very young. Is that safe?'],
-        ['b', 'My great-grandfather made this money. My grandfather kept it. My father kept it. And I have put it in {company}.'],
-        ['y', 'What does the company do?'],
-        ['b', 'NOBODY WILL TELL ME.', 'angry'],
-        ['y', 'We can find out how long the cash lasts. It’s called runway.'],
+        ['b', 'My great-grandfather made this money. My grandfather kept it. My father kept it. I gave some to a boy in a backwards hat.'],
+        ['y', 'Brayden? I’ve met him.'],
+        ['b', 'WHAT DID HE DO WITH IT?', 'angry'],
+        ['y', 'Let’s start with {company}. We can work out how long the rest will last.'],
         ['b', 'I’ve lived in this city sixty-eight years. I watched 1987 from this very chair. I’ll build it myself, thank you.'],
         ['b', 'First to finish looks after the account. Oh, my hands are shaking. Begin.'],
       ],
@@ -37,10 +87,10 @@
         gloat: ['I’m winning? I never win. I inherit.', 'I shall tell the club. They’ll have to put down their soup.'],
         angry: ['You’re ahead of me? Is that bad for me? It feels bad for me.', 'Slow down, you’re making me perspire.'],
         furious: ['SELL EVERYTHING. NO. BUY IT BACK.', 'I AM TELEPHONING MY FATHER’S LAWYER.'],
-        stumble: ['I’ve dropped a ring into the keyboard.', 'I typed the cash balance and then I had to lie down.'],
+        stumble: ['I’ve dropped a ring into the keyboard.', 'I typed the closing balance and then I had to lie down.'],
         closing: ['Nearly there. I daren’t look.', 'Two more cells. If I faint, send for the doorman.'],
         panic: ['It’s 1987 again. It’s 1987 AGAIN.', 'Please stop typing. Every click costs me a summer house.'],
-        ping: ['Is the market open? Is it up? Don’t tell me.', 'This building was all fields once. Well, my fields.', 'I rang earlier. And just now. And I’m ringing again.', 'Are they allowed to lose money on purpose?'],
+        ping: ['Is the market open? Is it up? Don’t tell me.', 'This building was all fields once. Well, my fields.', 'I rang earlier. And just now. And I’m ringing again.', 'Everything costs more than it did in 1954. Why does it do that?'],
         wrong: ['That’s wrong, isn’t it? I can feel it in my chest.', 'Oh no. Oh no, no, no.'],
         hardcode: ['You made that number up! My broker does that.', 'A typed number? Even I know better, and I still use a fountain pen.'],
         error: ['The machine is upset. Did I do that?', 'What is a #DIV/0!? Is it contagious?'],
@@ -49,16 +99,16 @@
       },
       win: [
         ['n', 'You hit Enter on the last cell. Winston is holding his own wrist, counting his pulse.'],
-        ['b', 'You’ve finished. Tell me quickly. How long have I got?'],
-        ['n', 'Runway: {runway} months.'],
-        ['b', '{runway} months. That is a number. I can plan around a number. Nobody has ever given me a number.'],
-        ['b', 'Keep the account. Keep it. But watch out for a woman named Margo. She told me this one was a Buy.'],
+        ['b', 'You’ve finished. Tell me quickly. Is there any left?'],
+        ['n', 'At this pace the trust lasts another {left} years.'],
+        ['b', '{left} years. That is a number. I can plan around a number. Nobody has ever given me a number.'],
+        ['b', 'Keep the account. Keep it. But watch out for a woman named Margo. She told me the boy in the hat was a Buy.'],
       ],
       lose: [
         ['b', 'I finished? I finished! Somebody write it down.'],
         ['b', 'I’m afraid that means I must worry about the money myself. Do come back. Please come back.'],
       ],
-      after: [['v', 'You beat a man who is frightened of his own telephone.'], ['y', 'I still won.'], ['v', 'One client saved. Seven challengers to go. Wipe that look off your face.', 'angry']],
+      after: [['d', 'Winston hugged me. He’s never met me. He smelled of mothballs and relief.'], ['y', 'So that’s two?'], ['d', 'Two down, seven to go. Check your inbox now and then, people write to you. I think your landlord’s in trouble.']],
       loot: 'A signet ring. It was stuck in the keyboard.',
     },
     {
@@ -67,7 +117,7 @@
       pace: 2.4, color: '#8a3ffc', app: 'Email',
       quote: '“Every stock is a Buy if you pick the right peers.”',
       scene: 'research',
-      mail: { subject: 'RE: RE: RE: your client', time: '6:15 AM', body: ['To whom it may concern at Silvergirl,', 'I hear you advise {company}. Not for long. They deserve an analyst with conviction. I have forty-one Buy ratings.', 'Trading comps. You and me. The client goes with whoever values them first.', 'Per my last email,', 'Margo Multiples'], tip: 'Margo has built four thousand of these. She’s fast and she’s sloppy with debt. Don’t you be.' },
+      mail: { subject: 'RE: RE: RE: your client', time: '6:15 AM', body: ['To whom it may concern at Silvergirl,', 'I hear you advise {company}. Not for long. They deserve an analyst with conviction. I have forty-one Buy ratings.', 'Trading comps. You and me. The client goes with whoever values them first.', 'Per my last email,', 'Margo Multiples'], tip: 'Margo has built four thousand of these. She’s fast, but she’s sloppy with debt. That’s where you get her.' },
       place: 'Tuesday, 6:15 AM. The research floor. Morning meeting in 45 minutes.',
       intro: [
         ['b', 'You beat Winston? Cute. He thinks a peer group is a yacht club.'],
@@ -105,7 +155,7 @@
         ['b', 'Done. Published. Distributed to 4,000 clients. None of them read it.'],
         ['b', 'Come back when you can comp in your sleep. Like me. I sleep at my desk.'],
       ],
-      after: [['v', 'Margo published a note about you. Forty pages. I read the title.'], ['y', 'What was the title?'], ['v', '“Who is this?” A fair question. Two down. Sit.']],
+      after: [['d', 'Margo published a note about you. Forty pages. It’s called “Who is this?”'], ['y', 'Is that good?'], ['d', 'I’ve been here fourteen years and nobody’s ever asked that about me. It’s great. Three down.', 'smug']],
       loot: 'A signed 90-page initiation report. Nobody has read past page 4.',
     },
     {
@@ -114,7 +164,7 @@
       pace: 2.2, color: '#b8860b', app: 'Text message',
       quote: '“If it’s dilutive, it’s strategic.”',
       scene: 'bullpen',
-      mail: { subject: 'URGENT: Project Titan (pls fix)', time: '2:11 AM', body: ['Kid,', '{acquirer} is buying {company}. HUGE deal. Accretive. Probably. Nobody’s checked.', 'I want Silvergirl off it. Fastest accretion / dilution gets the mandate. Loser fixes the logos on page 3.', 'sent from my other phone', 'Sterling'], tip: 'Sterling says every deal is accretive. Nobody has ever checked. Check.' },
+      mail: { subject: 'URGENT: Project Titan (pls fix)', time: '2:11 AM', body: ['Kid,', '{acquirer} is buying {company}. HUGE deal. Accretive. Probably. Nobody’s checked.', 'I want Silvergirl off it. Fastest accretion / dilution gets the mandate. Loser fixes the logos on page 3.', 'sent from my other phone', 'Sterling'], tip: 'Sterling says every deal is accretive. Nobody has ever checked. Be the one who checks.' },
       place: 'Thursday, 2:11 AM. The M&A bullpen, 41st floor. Pitch book v47_FINAL_final2.',
       intro: [
         ['b', 'Kid. Love what I’m seeing. Haven’t seen anything yet. Love it.'],
@@ -151,7 +201,7 @@
         ['b', 'Done. Accretive. Sent. Closing dinner is at a steakhouse you can’t afford.'],
         ['b', 'Logos on page 3, champ. Then rematch.'],
       ],
-      after: [['v', 'Sterling sent a fruit basket. I threw it out.'], ['y', 'All of it?'], ['v', 'I kept a pear. Three down. Don’t get comfortable.']],
+      after: [['d', 'Sterling sent a fruit basket. I saved you the pear.'], ['y', 'Where’s the rest?'], ['d', 'It’s been a long week. Four down. How are you holding up? Drink some water.']],
       loot: 'A Lucite deal cube from a merger that hasn’t closed yet.',
     },
     {
@@ -160,7 +210,7 @@
       pace: 2.05, color: '#2b7a4b', app: 'Desk chat',
       quote: '“Adjusted EBITDA is a state of mind.”',
       scene: 'credit',
-      mail: { subject: '{company}. Tonight.', time: '7:58 PM', body: ['Silvergirl.', '{company} needs a term loan. I can lend to them, or you can advise them. Not both.', 'Debt schedule. Covenants. Five years. My desk, tonight.', 'If I see a circular reference I’m charging you a fee.', 'Carl'], tip: 'Carl charges interest on opening debt. So do you. If I see a circular reference, you’re fired.' },
+      mail: { subject: '{company}. Tonight.', time: '7:58 PM', body: ['Silvergirl.', '{company} needs a term loan. I can lend to them, or you can advise them. Not both.', 'Debt schedule. Covenants. Five years. My desk, tonight.', 'If I see a circular reference I’m charging you a fee.', 'Carl'], tip: 'Carl charges interest on opening debt, so you do too. He barks. He’s never bitten anybody I know of.' },
       place: 'Friday, 7:58 PM. The leveraged finance desk. Everyone else left at 7:57.',
       intro: [
         ['b', 'Equity people. Always talking about upside. You know what I like? Getting my money back.'],
@@ -197,7 +247,7 @@
         ['b', 'Done. Tested. Repaid. Approved. I’m going home. Kidding. I live here.'],
         ['b', 'Run it back. Interest is accruing.'],
       ],
-      after: [['v', 'Carl called you “adequate”.'], ['y', 'Is that good?'], ['v', 'In twenty years he has never said it about me. Four down. Check your mail.', 'angry']],
+      after: [['d', 'Carl called you “adequate”. He once sent my birthday card back with corrections.'], ['d', 'Five down. That’s more than halfway. I knew it the day you walked in.', 'smug']],
       loot: 'A Lucite cube from a deal that restructured twice.',
     },
     {
@@ -206,13 +256,13 @@
       pace: 1.9, color: '#1d5a78', app: 'Direct line, Hong Kong',
       quote: '“There are four exchange rates on this page and you’ve already misread two.”',
       scene: 'harbour',
-      mail: { subject: 'Your client is in my time zone', time: '9:00 PM', body: ['Silvergirl,', '{company} earns in four currencies. You report in one. I’ve seen your work. It’s provincial.', 'Currency consolidation, four markets, with a hedge. I do this before breakfast. My breakfast, not yours, I’m thirteen hours ahead of you in every sense.', 'The client goes to whoever finishes first. It’ll be me.', 'R. Cheung'], tip: 'He’s as good as he says, which is irritating. He’ll mix rates quoted both ways round to trip you. Look at each one before you touch it.' },
+      mail: { subject: 'Your client is in my time zone', time: '9:00 PM', body: ['Silvergirl,', '{company} earns in four currencies. You report in one. I’ve seen your work. It’s provincial.', 'Currency consolidation, four markets, with a hedge. I do this before breakfast. My breakfast, not yours, I’m thirteen hours ahead of you in every sense.', 'The client goes to whoever finishes first. It’ll be me.', 'R. Cheung'], tip: 'Okay, this one’s good, and he’ll tell you so. He mixes rates quoted both ways round to trip you. Look at each one before you touch it.' },
       place: 'Sunday, 9:00 PM in New York. Monday, 10:00 AM in Hong Kong. He has been at his desk for hours.',
       intro: [
-        ['n', 'Round five. Client at stake: {company}.'],
+        ['n', 'Round six. Client at stake: {company}.'],
         ['b', 'Is this the analyst? I asked for somebody important.'],
-        ['y', 'I’ve beaten four of you so far.'],
-        ['b', 'You’ve beaten four people who work in one currency. Adorable.'],
+        ['y', 'I’ve beaten five of you so far.'],
+        ['b', 'You’ve beaten five people who work in one currency. Adorable.'],
         ['b', 'Hong Kong dollars per US dollar. US dollars per pound. One you divide, one you multiply. People in your office cry at this point.'],
         ['y', 'I’ll manage.'],
         ['b', 'You won’t. I’ve closed the year in eleven currencies without a calculator. I’m the best there is and I’m BORED.', 'angry'],
@@ -246,7 +296,7 @@
         ['b', 'Done. I had time to check it twice, and to ring my tailor.'],
         ['b', 'Learn which way round a rate goes. Then call me. I’ll be busy.'],
       ],
-      after: [['v', 'Rex rang me. He shouted for ten minutes.'], ['y', 'Sorry.'], ['v', 'Don’t be. I hired that man in 1998. Nobody has shut him up since. Five down.', 'smug']],
+      after: [['d', 'Rex rang. He shouted for ten minutes, then asked if you’d like a job.'], ['y', 'What did you tell him?'], ['d', 'That you’re taken. Six down. You are staying, right?']],
       loot: 'A very good watch, set thirteen hours ahead.',
     },
     {
@@ -255,7 +305,7 @@
       pace: 1.8, color: '#1f6feb', app: 'Email',
       quote: '“90% of the value is terminal. Like my career.”',
       scene: 'warroom',
-      mail: { subject: 'An intrinsic invitation', time: '3:40 AM', body: ['Dear analyst,', 'It has come to my attention that {company} trusts Silvergirl with its valuation. This is an error, and errors compound.', 'Bring your discount rate. We shall each build a DCF. The faster one keeps the client.', 'Perpetually yours,', 'Dr. Gordon Groth, PhD, PhD'], tip: 'He’ll hide behind Greek letters. It’s four steps. A child could do it, so you might.' },
+      mail: { subject: 'An intrinsic invitation', time: '3:40 AM', body: ['Dear analyst,', 'It has come to my attention that {company} trusts Silvergirl with its valuation. This is an error, and errors compound.', 'Bring your discount rate. We shall each build a DCF. The faster one keeps the client.', 'Perpetually yours,', 'Dr. Gordon Groth, PhD, PhD'], tip: 'He’ll try to scare you with Greek letters. It’s four steps. If I can learn it, anyone can.' },
       place: 'Wednesday, 3:40 AM. The valuation war room. Three whiteboards, all of them say “TV”.',
       intro: [
         ['b', 'Ah, the analyst. Do you know why they named the growth model after me?'],
@@ -293,7 +343,7 @@
         ['b', 'Complete. Intrinsically superior.'],
         ['b', 'I have discounted your career at 40% for lateness. Try again.'],
       ],
-      after: [['y', 'Six down. Who holds the Cup now, anyway?'], ['v', 'Somebody who doesn’t lose.'], ['y', 'Do I know them?'], ['v', 'GET BACK TO WORK.', 'angry']],
+      after: [['y', 'Seven down. Dave, who holds the Cup now?'], ['d', 'Oh. Um. You want a coffee? I’m getting a coffee.', 'hurt'], ['v', 'DIVIDEND. MY OFFICE.', 'angry'], ['d', 'Saved by the shouting. We’ll talk later.']],
       loot: 'A whiteboard marker that only writes “terminal value”.',
     },
     {
@@ -302,7 +352,7 @@
       pace: 1.7, color: '#0f766e', app: 'Text message, sent from a yacht',
       quote: '“Twenty percent IRR or no second boat.”',
       scene: 'yacht',
-      mail: { subject: 'invitation (bring a vest)', time: '9:30 AM', body: ['Hi sport,', 'Buying {company}. Mostly with other people’s money. They keep saying “but Silvergirl says…” and it’s ruining my weekend.', 'LBO race. You win, they stay yours. I win, you join my fund. Forever.', 'Sent from a yacht', 'PV III'], tip: 'He borrows everything, including the pen. Follow the debt.' },
+      mail: { subject: 'invitation (bring a vest)', time: '9:30 AM', body: ['Hi sport,', 'Buying {company}. Mostly with other people’s money. They keep saying “but Silvergirl says…” and it’s ruining my weekend.', 'LBO race. You win, they stay yours. I win, you join my fund. Forever.', 'Sent from a yacht', 'PV III'], tip: 'He borrows everything, including the pen. Follow the debt and you’ll be fine.' },
       place: 'Saturday, 9:30 AM. A video call. There are boats in the background.',
       intro: [
         ['b', 'Can you hear me? Bad signal on the boat. Kidding. It’s a yacht.'],
@@ -340,7 +390,7 @@
         ['b', 'Done. 3.1x. Booking the second boat.'],
         ['b', 'Welcome to Vestwood. Kidding. Rematch. Bring sunscreen.'],
       ],
-      after: [['v', 'What is that?'], ['y', 'It’s the vest.'], ['v', 'Take it off. Seven down. One more and you play the champion.']],
+      after: [['d', 'Is that the vest?'], ['y', 'It’s the vest.'], ['d', 'Can I touch it? Okay. Okay, wow. Eight down.', 'smug'], ['d', 'One more, and then the champion. I got that far once. I don’t really talk about it.', 'hurt']],
       loot: 'The vest.',
     },
     {
@@ -349,11 +399,11 @@
       pace: 1.6, color: '#6a2f4c', app: 'Terminal chat',
       quote: '“I get paid either way.”',
       scene: 'floor',
-      mail: { subject: '(no subject)', time: '4:00 PM', body: ['Trading floor. Now.', '{company}. Longs, shorts, exposure, fees. Every position.', 'You finish first, they stay with Silvergirl. I finish first, I absorb them by the open.', 'Bring coffee. Not for you.', 'M.D.'], tip: 'He makes money when he’s right and charges a fee when he’s wrong. Mind the shorts. Mind the high-water mark.' },
+      mail: { subject: '(no subject)', time: '4:00 PM', body: ['Trading floor. Now.', '{company}. Longs, shorts, exposure, fees. Every position.', 'You finish first, they stay with Silvergirl. I finish first, I absorb them by the open.', 'Bring coffee. Not for you.', 'M.D.'], tip: 'He gets paid when he’s right and charges a fee when he’s wrong. Mind the shorts, and mind the high-water mark.' },
       place: 'Monday, 4:00 PM. The trading floor. The closing bell rings. Nobody leaves.',
       intro: [
         ['b', 'Sit. I’ve been awake since the Asia open. Of last week.'],
-        ['b', 'I’ve had nine analysts this year. Eight are now pursuing “personal ventures”.'],
+        ['b', 'I’ve had ten analysts this year. Nine are now pursuing “personal ventures”.'],
         ['b', '{company}. Five positions, some long, some short. Exposure, then fees. I want to know what the investors are left with.'],
         ['y', 'Don’t you already know?'],
         ['b', 'Nobody has ever asked me that. Because nobody has ever dared to check the fees.'],
@@ -380,7 +430,7 @@
         ['b', 'You found the fees.'],
         ['n', 'Investors keep {nret}. Fees took {drag}.'],
         ['b', '{drag}. I’d hoped nobody would put that in its own row.'],
-        ['b', 'Eight challengers. You’ve beaten all of us. So you play the champion.'],
+        ['b', 'Nine challengers. You’ve beaten all of us. So you play the champion.'],
         ['y', 'Who’s the champion?'],
         ['b', 'You don’t know? Oh. Oh, that’s wonderful. Somebody get me another coffee.', 'smug'],
       ],
@@ -388,25 +438,25 @@
         ['b', 'Closed. You are flat. Flat is a position. A bad one.'],
         ['b', 'Again.'],
       ],
-      after: [['n', 'The office is dark. Your boss’s door is shut. It’s never shut.'], ['y', 'I did it. All eight clients are safe. Hello?'], ['n', 'Your computer beeps. The email comes from twenty feet away.']],
+      after: [['d', 'ALL NINE! You beat all nine! I’m not crying, it’s the onions in my sandwich.', 'smug'], ['y', 'So who’s the champion?'], ['d', 'I should’ve told you sooner. It’s Victor. I raced him in 2009, and I’ve been down here ever since.', 'hurt'], ['n', 'Your computer beeps. The email comes from twenty feet away.'], ['d', 'You’re not doing this one alone. I kept my notes. Let’s go.']],
       loot: 'A headset that still whispers “sell”.',
     },
     {
       id: 'cfo', name: 'Victor Ledger', title: 'Chief Financial Officer, Silvergirl & Co.',
       facet: 'The champion', model: 'Three-statement model', gen: 'three', opts: { prebuilt: 0.3, company: 'Silvergirl & Co.' },
       pace: 1.45, color: '#c12a2a', app: 'Shouting through the wall',
-      quote: '“I taught you everything you know. Not everything I know.”',
+      quote: '“There is one boss. Read the desk.”',
       scene: 'corner',
-      mail: { subject: 'My office. Now.', time: '6:00 PM', body: ['You beat all eight. The board noticed. I noticed the board noticing.', 'You asked who holds the Cup. I do. Thirty-one years.', 'Silvergirl’s own books. Three statements, fully linked, and the balance check had better be zero.', 'Win and you take the Cup and this office. Lose and you make my coffee until you retire.', 'V. Ledger, CFO'], tip: 'He taught you every piece of this. He never thought you’d put it together. Income, cash, balance sheet, in that order. Make it balance.' },
+      mail: { subject: 'My office. Now.', time: '6:00 PM', body: ['You beat all nine. The board noticed. I noticed the board noticing.', 'You’ve been asking who holds the Cup. I do. Thirty-one years.', 'Silvergirl’s own books. Three statements, fully linked, and the balance check had better be zero.', 'Win and you take the Cup and this office. Lose and you make my coffee until you retire.', 'V. Ledger, CFO'], tip: 'I got this far once. The signs on the cash flow statement got me. Income, cash, balance sheet, in that order. You’re better than I was.' },
       place: 'Friday, 6:00 PM. The corner office. The sign says CFO. The desk says THE BOSS.',
       intro: [
         ['n', 'The final. At stake: Silvergirl itself.'],
         ['b', 'Close the door.'],
         ['y', 'It was you? You’re the champion?'],
-        ['b', 'Who did you THINK taught those eight to be afraid?', 'angry'],
+        ['b', 'Who did you THINK taught those nine to be afraid?', 'angry'],
         ['b', 'I hired you because I needed somebody to lose slowly. Keep them busy. And you went and WON.', 'angry'],
-        ['y', 'You trained me.'],
-        ['b', 'I trained you to beat them. Nobody trains you to beat me.'],
+        ['y', 'Dave believed in me.'],
+        ['b', 'Dividend? He stood right there in 2009. He couldn’t even get his cash flow signs right.'],
         ['b', 'These are my books. My firm. My Cup. I AM THE BOSS.', 'angry'],
         ['y', 'Then you won’t mind if I check the numbers.'],
         ['b', 'Sit. Down.'],
@@ -421,10 +471,10 @@
         closing: ['Two cells. Start the coffee.', 'Nearly balanced. Say goodbye to the window seat.'],
         panic: ['Stop. That’s an order. STOP.', 'I can double your salary. I can halve it too.'],
         ping: ['I can see your screen from here.', 'In my day we did this in pencil. In the dark.', 'Does it balance? No? Then why are you breathing so calmly?', 'You’re still on the clock. My clock.'],
-        wrong: ['WRONG. I taught you better. Unfortunately.', 'Is that a formula or a cry for help?'],
-        hardcode: ['A TYPED NUMBER. In MY books.', 'Lesson one. Minute one. Never type a number.'],
+        wrong: ['WRONG. Did Dividend teach you that?', 'Is that a formula or a cry for help?'],
+        hardcode: ['A TYPED NUMBER. In MY books.', 'I have fired people for less. I have fired people for nothing.'],
         error: ['You’ve broken my company.', 'Fix that before I find a window that opens.'],
-        hint: ['Help? Ask your boss. Oh, wait.'],
+        hint: ['Go on, ask Dividend. See how far that got him.'],
         fill: ['Copying the answer. I’ll remember that at your review.'],
       },
       win: [
@@ -433,7 +483,7 @@
         ['b', 'Thirty-one years. Check it again.', 'angry'],
         ['y', 'It balances.'],
         ['b', '…It balances.'],
-        ['b', 'You never typed in a single number. I told you that on your first day. I didn’t think you were listening.'],
+        ['b', 'Not one typed number. Every link holds. Who taught you this? DIVIDEND?'],
         ['n', 'He takes a key from his pocket and unlocks the glass case.'],
       ],
       lose: [
@@ -444,46 +494,35 @@
     },
   ];
 
-  // One-off texts from life outside the office.
-  const cameos = [
-    { name: 'Mom', app: 'Text message', letter: 'M', color: '#d9467a', text: 'Are you eating? You look thin in your LinkedIn photo.' },
-    { name: 'IT Help Desk', app: 'Email', letter: 'IT', color: '#475569', text: 'Your password expires in 2 days. It must contain a number, a symbol and a soul.' },
-    { name: 'Calendar', app: 'Calendar', letter: '31', color: '#2563eb', text: '“Quick sync” moved to 6:00 AM. Location: your desk, forever.' },
-    { name: 'Food delivery', app: 'Delivery', letter: 'F', color: '#16a34a', text: 'Your sad desk salad is 4 minutes away. Your driver says “hang in there”.' },
-    { name: 'Headhunter', app: 'Email', letter: 'H', color: '#9333ea', text: 'Exciting buy-side opportunity! 2-year associate program, 95 hours a week, great culture.' },
-    { name: 'Group chat', app: 'Text message', letter: 'G', color: '#0891b2', text: 'are u coming tonight? jk we know' },
-    { name: 'Your landlord', app: 'Text message', letter: 'L', color: '#b45309', text: 'Haven’t seen you in the apartment in 3 weeks. Are you alive. Rent is still due.' },
-    { name: 'Gym', app: 'Email', letter: 'G', color: '#dc2626', text: 'We miss you! Your membership has been active for 14 months. Visits: 1.' },
-  ];
-
   const opening = [
     { scene: 'street', lines: [
       ['n', 'Monday, 8:58 AM. Your first day on Wall Street.'],
       ['n', 'You’ve been hired as an analyst at Silvergirl & Co. Nobody told you what happened to the last one.'],
     ] },
     { scene: 'office', lines: [
-      ['v', 'You’re late.', 'angry'],
-      ['y', 'It’s 8:59.'],
-      ['v', 'Then you’re nearly late. Victor Ledger, CFO. I’m your boss. I’m everybody’s boss.'],
-      ['v', 'Here’s the job. Eight finance masters want my eight best clients. Every time they come for one, they challenge us.'],
-      ['y', 'Challenge us to what?'],
-      ['v', 'A race. Same model, same numbers, two keyboards. First one to get it right keeps the client.'],
-      ['v', 'It’s called the Modeling World Cup. Beat all eight and you play the champion.'],
+      ['d', 'You’re the new analyst! Oh, thank goodness. Dave Dividend. I’m your manager.', 'smug'],
+      ['d', 'Dividend like the payment. Small, regular, reliable. That’s me. Coffee?'],
+      ['v', 'DIVIDEND. Is that the new one?', 'angry'],
+      ['d', 'Yes, sir! Very promising, sir!', 'hurt'],
+      ['v', 'Nine rivals want my nine best clients. Lose one and you can both clear your desks.', 'angry'],
+      ['n', 'A door slams. A picture falls off the wall.'],
+      ['d', 'That’s Victor Ledger, our CFO. He’s the big boss. That was one of his good days.'],
+      ['y', 'What did he mean, lose one?'],
+      ['d', 'When a rival wants a client, they challenge us to a race. Same model, same numbers, two keyboards. First one to get it right keeps the client.'],
+      ['d', 'It’s called the Modeling World Cup. Beat all nine and you play the champion.'],
       ['y', 'I’ve never built a model.', 'hurt'],
-      ['v', 'WHAT?', 'angry'],
-      ['v', 'Fine. I’ll teach you each one before you need it. Once. Sit down and don’t touch anything blue.'],
+      ['d', 'That’s okay! I’ll teach you each one before you need it. I’ve got your back. Pull up a chair.', 'smug'],
     ] },
   ];
   const trained = [
-    ['v', 'Hm. You didn’t type in a single number.'],
-    ['y', 'Is that good?'],
-    ['v', 'It’s the minimum.'],
+    ['d', 'Look at that! Your first model, and you didn’t type in a single number!', 'smug'],
     ['n', 'The old computer on your desk beeps.'],
-    ['v', 'There’s the first one. Read the email. Train with me. Then go and fight. In that order.'],
-    ['v', 'And don’t lose. I hate losing clients almost as much as I hate talking.', 'angry'],
+    ['d', 'And there’s your first challenge. Read the email, train with me, then go and fight. I’ll be right here the whole time.'],
+    ['d', 'You’re going to be great. I have a feeling. It might be the coffee.'],
   ];
   const finale = [
-    ['n', 'Confetti made of shredded pitch books falls from the ceiling. All eight of them came to watch.'],
+    ['n', 'Confetti made of shredded pitch books falls from the ceiling. All nine of them came to watch.'],
+    ['founder', 'Bro. BRO. Can I put you on our cap table.', 'smug'],
     ['oldmoney', 'I put the family money on you! I was sick twice!', 'smug'],
     ['research', 'Upgrading you to Strong Buy. Price target: unlimited.', 'smug'],
     ['banker', 'Accretive. Immediately accretive. Day one.', 'smug'],
@@ -496,12 +535,16 @@
     ['v', 'Nobody has taken that Cup off me in thirty-one years. Take it. Before I change my mind.'],
     ['y', 'And the office?'],
     ['v', 'It’s yours. The chair squeaks. I never told anyone.'],
-    ['v', 'You’re the boss now. Monday, 8:58. Don’t be late.', 'smug'],
+    ['d', 'YOU DID IT! Fourteen years I’ve waited for somebody to do that!', 'smug'],
+    ['y', 'We did it. Dave, how do you feel about a promotion?'],
+    ['d', 'Does it come with a window?', 'hurt'],
+    ['y', 'It comes with two.'],
+    ['d', 'Okay, now I am crying. Come on, boss. Coffee’s on me.', 'smug'],
     ['n', 'You lift the Cup. A balance check is engraved on the base. It reads 0.0.'],
   ];
   const welcome = {
-    subject: 'Read this. Once.', time: '9:02 AM',
-    body: ['Analyst,', 'Eight challengers, eight clients. When one of them comes for us it lands in this inbox.', 'Read the email. Train with me. Then fight. Finish the model before they do and we keep the client.', 'Beat all eight and you play the champion. Don’t ask me about the champion.', 'You can repeat your first lesson from here. I won’t tell anyone. I’ll think about it, though.', 'V. Ledger, CFO'],
+    subject: 'Welcome!! (from Dave)', time: '9:02 AM',
+    body: ['Hi!', 'So happy you’re here. Nine challengers want our nine clients. When one of them comes for us, it lands in this inbox.', 'Read the email, train with me, then fight. Finish the model before they do and we keep the client.', 'You can repeat your first lesson from here any time. I still look things up, and I’ve been here fourteen years.', 'If Victor shouts, it isn’t you. It’s never you.', 'Dave Dividend', 'P.S. The good coffee is behind the printer paper.'],
   };
 
   const storyCache = new Map();
@@ -516,5 +559,5 @@
     return def;
   }
 
-  MC.story = { bosses, opening, trained, finale, welcome, cameos, level: storyLevel };
+  MC.story = { bosses, opening, trained, finale, welcome, level: storyLevel };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

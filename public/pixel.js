@@ -98,10 +98,12 @@
   // ---------- people ----------
   // Each assets/cast/<id>.png holds four poses side by side: normal, angry, winning, losing.
   const CAST = {
-    you: ['#b9d4ea', '#5b86b4'], cfo: ['#d8584c', '#5a1216'], oldmoney: ['#e6d3a0', '#8a6a3a'], research: ['#b79af0', '#6a3fb5'],
+    you: ['#b9d4ea', '#5b86b4'], dave: ['#a8e0c0', '#2a8a5a'], cfo: ['#d8584c', '#5a1216'], oldmoney: ['#e6d3a0', '#8a6a3a'], research: ['#b79af0', '#6a3fb5'],
     banker: ['#f3cf6b', '#b07a14'], credit: ['#8ac08a', '#2f6b45'], fx: ['#7fc8d8', '#1d5a78'], valuation: ['#9ec3ee', '#2f62b0'],
-    pe: ['#7fd0c4', '#17716a'], fund: ['#c9a3b8', '#6a2f4c'],
+    pe: ['#7fd0c4', '#17716a'], fund: ['#c9a3b8', '#6a2f4c'], founder: ['#f7a35c', '#d8562a'], scout: ['#f0cf9a', '#b5713a'],
   };
+  // People from outside the office have one framed portrait each.
+  const CARDS = ['mom', 'it', 'landlord', 'harold', 'kumar', 'gym', 'food'];
   const POSE = { idle: 0, angry: 1, shout: 1, smug: 2, hurt: 3 };
   const art = {};
   const loadCast = () => Promise.all(Object.keys(CAST).map((id) => new Promise((done) => {
@@ -135,8 +137,9 @@
     if (art[id]) urlCache[k] = url;
     return url;
   }
+  const portrait = (id, mood, wide, card) => (CARDS.includes(id) ? `assets/cast/${id}.png` : spriteUrl(id, mood, wide, card));
   const isWide = (cls) => /\b(lg|xl)\b/.test(cls);
-  const ava = (id, cls = '', mood = 'idle') => `<span class="ava ${cls}" data-who="${id}"><img src="${spriteUrl(id, mood, isWide(cls), cls !== 'shade')}" alt="" draggable="false"></span>`;
+  const ava = (id, cls = '', mood = 'idle') => `<span class="ava ${cls}" data-who="${id}"><img src="${portrait(id, mood, isWide(cls), cls !== 'shade')}" alt="" draggable="false"></span>`;
   const tile = (letter, bg) => {
     const p = new Px(16, 16).rect(0, 0, 16, 16, bg);
     p.rect(0, 14, 16, 2, INK).text(letter, letter.length > 1 ? 4 : 5, 3, '#ffffff', letter.length > 1 ? 1 : 2);
@@ -194,6 +197,13 @@
       plant(p, 224, 88); desk(p, 96); crt(p, 112, 68, 'sheet'); paper(p, 152, 94, 5); mug(p, 94, 90);
     },
     officeNight(p) { PLACES.office(p, true); },
+    cowork(p) {
+      p.rect(0, 0, W, 100, '#f0c48a'); for (let y = 0; y < 100; y += 8) for (let x = (y / 8) % 2 ? -8 : 0; x < W; x += 16) { p.rect(x, y, 15, 7, '#c8683e'); p.rect(x, y, 15, 1, '#e08a58'); }
+      p.rect(72, 10, 112, 30, INK); p.rect(74, 12, 108, 26, '#241d2c'); p.text('MOVE FAST', 92, 16, '#ff8ad0', 2); p.text('BREAK EXCEL', 106, 30, '#7fd0c4');
+      for (const x of [30, 56, 226]) { p.rect(x, 0, 1, 12, INK); p.ell(x, 15, 5, 4, '#f7d774'); }
+      p.rect(6, 52, 34, 44, INK); p.box(8, 54, 30, 40, '#59617a', '#8b95aa', '#3c4252'); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) p.rect(11 + i * 7, 58 + j * 9, 4, 7, ['#4fc45a', '#f2b632', '#c9352c', '#7fd0c4'][(i + j) % 4]);
+      desk(p, 98, ['#ecdcb6', '#c9b28a', '#8a7350']); crt(p, 112, 70, 'up'); mug(p, 152, 92); plant(p, 98, 90);
+    },
     club(p) {
       p.rect(0, 0, W, 100, '#4a2d18'); for (let x = 0; x < W; x += 32) { p.rect(x, 0, 2, 96, '#2e1c0c'); p.box(x + 6, 62, 22, 30, '#573a1e', '#8a5f35', '#2e1c0c'); } p.rect(0, 56, W, 3, '#8a5f35');
       const r = MC.rng('books'), shelf = (x) => { p.rect(x, 6, 62, 50, INK); for (let j = 0; j < 3; j++) { p.rect(x + 2, 8 + j * 16, 58, 14, '#2e1c0c'); for (let i = x + 3; i < x + 57;) { const w = r.int(2, 4), h = r.int(8, 12); p.rect(i, 22 + j * 16 - h, w, h, r.pick(['#7f1c1e', '#23402f', '#35587c', '#b07a14', '#d8cfb2'])); i += w + (r.chance(0.2) ? 2 : 0); } } };

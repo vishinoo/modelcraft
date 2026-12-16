@@ -150,6 +150,49 @@
     };
   };
 
+  GEN.trust = (r, o) => {
+    const Y = o.year || 2026, n = 5, name = 'The Van Dorn Trust';
+    const ret = Array.from({ length: n }, () => r.step(0.02, 0.11, 0.005)); ret[r.int(1, 3)] = -r.step(0.04, 0.16, 0.005);
+    const infl = Array.from({ length: n }, () => r.step(0.02, 0.045, 0.0025));
+    const open = r.step(40, 90, 2), fee = r.step(0.008, 0.016, 0.001), spend = r.step(Math.round(open * 0.045 * 10) / 10, Math.round(open * 0.075 * 10) / 10, 0.1);
+    return {
+      def: {
+        company: name,
+        module: 'Family money',
+        title: 'The family trust',
+        brief: 'The trust earns a return, pays its managers and keeps a nervous family in lunch. Roll it forward five years in $ millions, take inflation out, ' +
+          'and work out how long the money lasts.',
+        learn: [
+          'Closing balance = opening + gain − fee − spending. Next year opens where this one closed.',
+          'Spending rises with inflation every year.',
+          'Real value = closing balance ÷ price level. It tells you what the money can still buy.',
+        ],
+        rows: [
+          { cols: Array.from({ length: n }, (_, i) => `${Y + i}`) },
+          { sec: 'Assumptions' },
+          { k: 'ret', l: 'Investment return', f: '%', v: ret },
+          { k: 'feep', l: 'Managers’ fee', f: '%', v: rep(n, fee) },
+          { k: 'inf', l: 'Inflation', f: '%', v: infl },
+          { sec: 'The trust ($ millions)' },
+          { k: 'o', l: 'Opening balance', v: [open, ...rep(n - 1, '?{c<}')], hint: 'Last year’s closing balance.' },
+          { k: 'gain', l: 'Investment gain / (loss)', v: rep(n, '?{o}*{ret}'), hint: 'Opening balance × return.' },
+          { k: 'fee', l: 'Fee paid', opt: true, v: rep(n, '?{o}*{feep}'), hint: 'Opening balance × managers’ fee.' },
+          { k: 'sp', l: 'Family spending', v: [spend, ...rep(n - 1, '?{sp<}*(1+{inf})')], hint: 'Last year’s spending × (1 + this year’s inflation).' },
+          { k: 'c', l: 'Closing balance', b: true, v: rep(n, '?{o}+{gain}-{fee}-{sp}'), hint: 'Opening + gain − fee − spending.' },
+          { sec: 'After inflation' },
+          { k: 'idx', l: 'Price level (start = 1)', f: 'r4', opt: true, v: ['?1+{inf}', ...rep(n - 1, '?{idx<}*(1+{inf})')], hint: 'First year: 1 + inflation. After that: last year’s level × (1 + inflation).' },
+          { k: 'real', l: 'What it can still buy', b: true, v: rep(n, '?{c}/{idx}'), hint: 'Closing balance ÷ price level.' },
+          { cols: ['Value'] },
+          { sec: 'Is it all gone?' },
+          { k: 'fees', l: 'Total fees paid', v: ['?SUM({fee@B}:{fee@F})'], hint: 'SUM of the fee row.' },
+          { k: 'chg', l: 'Real change over five years', f: '%', v: ['?{real@F}/{o@B}-1'], hint: 'Last year’s real value ÷ first opening balance − 1.' },
+          { k: 'left', l: 'Years of spending left', f: 'r2', b: true, v: ['?{c@F}/{sp@F}'], hint: 'Last closing balance ÷ last year’s spending.' },
+        ],
+      },
+      ok: (v) => v('c').every((x) => x > 5) && v('left')[0] > 5,
+    };
+  };
+
   GEN.comps = (r, o) => {
     const sector = r.pick(SECTORS);
     const taken = new Set();
@@ -745,12 +788,12 @@
   }
 
   // ---------- daily speedrun ----------
-  const KINDS = ['startup', 'comps', 'credit', 'dcf', 'mna', 'lbo', 'three', 'fx', 'fund'];
+  const KINDS = ['startup', 'comps', 'credit', 'dcf', 'mna', 'lbo', 'three', 'fx', 'fund', 'trust'];
   const KIND_NAMES = {
     startup: 'Burn and runway', comps: 'Trading comps', credit: 'Debt schedule', dcf: 'DCF', mna: 'Accretion / dilution',
-    lbo: 'LBO', three: 'Three-statement model', fx: 'Currency consolidation', fund: 'Hedge fund fees',
+    lbo: 'LBO', three: 'Three-statement model', fx: 'Currency consolidation', fund: 'Hedge fund fees', trust: 'Family trust',
   };
-  // Seven different models each week. FX and hedge funds joined in week 5; earlier weeks keep the puzzles people played.
+  // Seven different models each week. FX, hedge funds and the trust joined in week 5; earlier weeks keep the puzzles people played.
   function dailyKind(ds) {
     const i = dayIndex(ds);
     const week = Math.floor(i / 7);

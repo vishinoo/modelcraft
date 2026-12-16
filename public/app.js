@@ -1,5 +1,5 @@
 /* MODELCRAFT app: title menu, your desk (the story inbox), daily and endless modes, cutscenes,
-   training with Victor, fights, and the spreadsheet editor they all share. */
+   training with Dave, fights, and the spreadsheet editor they all share. */
 (function () {
   const MC = window.MC;
   const $ = (s) => document.querySelector(s);
@@ -11,15 +11,18 @@
   const STORE_KEY = 'modelcraft.v1';
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { saved = {}; }
-  const STORY_V = 2; // the nine-round ladder
-  const newStory = () => ({ v: STORY_V, intro: false, beaten: {}, record: {}, trained: {}, read: {}, champion: false });
+  const STORY_V = 3; // ten rounds and a living inbox
+  const newStory = () => ({ v: STORY_V, intro: false, beaten: {}, record: {}, trained: {}, read: {}, champion: false, box: [], stage: -1 });
   saved.best = saved.best || {};
+  if (saved.story && saved.story.v === 2) saved.story.v = 3; // same rivals plus Brayden: keep the wins
   if (saved.story && saved.story.v !== STORY_V) { saved.storyV1 = saved.story; saved.story = null; } // old ladder, different rivals
   saved.story = Object.assign(newStory(), saved.story);
   saved.daily = saved.daily || {};
   saved.sound = saved.sound || 'all';
   saved.inf = Object.assign({ solved: 0, bestRun: 0, cells: 0, time: 0, recent: [], kinds: MC.KINDS.slice() }, saved.inf);
   if (!saved.inf.v) { saved.inf.v = 2; for (const k of ['fx', 'fund']) if (!saved.inf.kinds.includes(k)) saved.inf.kinds.push(k); }
+  if (saved.inf.v === 2) { saved.inf.v = 3; saved.inf.kinds.push('trust'); }
+  saved.inf.kinds = [...new Set(saved.inf.kinds)];
   // Generated puzzles change daily, so their split records only matter for today.
   for (const id of Object.keys(saved.best)) {
     if (!id.endsWith(MC.todayStr())) delete saved.best[id];
@@ -76,10 +79,8 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const BOSSES = MC.story.bosses;
   const first = (b) => ({ valuation: 'Dr. Groth', credit: 'Carl' }[b.id] || b.name.split(' ')[0]);
-  // Victor teaches everything except how to beat Victor: for that you have your own notes.
-  const coachFor = (id) => (id === 'cfo' ? { id: 'you', name: 'YOUR NOTES', says: 'Your notes say' } : { id: 'cfo', name: 'VICTOR', says: 'Victor says' });
   const nextBoss = () => { const i = BOSSES.findIndex((b) => !saved.story.beaten[b.id]); return i === -1 ? BOSSES.length : i; };
-  const unlocked = (i) => i <= nextBoss();
+  const unlocked = (i) => i <= nextBoss() || !!saved.story.beaten[BOSSES[i].id];
   const wonCount = () => BOSSES.filter((b) => saved.story.beaten[b.id]).length;
   function streak() {
     let ds = MC.todayStr();
@@ -185,24 +186,72 @@
     showPage('desk');
   }
   const bossDef = (i) => MC.story.level(i, MC.todayStr());
+  const { people: PEOPLE, mails: MAILS, texts: TEXTS } = MC.inbox;
+  const QUESTS = MAILS.filter((m) => m.quest);
+  const questsDone = () => QUESTS.filter((m) => saved.story.trained[m.quest]).length;
+  const sideMail = (key) => MAILS.find((m) => 'side:' + m.id === key);
+  const face = (who, cls) => (PEOPLE[who].tile ? MC.tile(...PEOPLE[who].tile) : ava(who, cls));
+  // Pick who writes next at random; each person's own story still arrives in order.
+  function deliver(count, quest) {
+    const st = saved.story, got = new Set(st.box.map((x) => x.id)), out = [];
+    for (let k = 0; k < count; k++) {
+      const last = st.box.length ? MAILS.find((m) => m.id === st.box[st.box.length - 1].id).who : '';
+      const heads = Object.keys(PEOPLE).map((who) => MAILS.find((m) => m.who === who && !got.has(m.id))).filter((m) => m && (m.from || 0) <= wonCount());
+      const pool = quest && !k && heads.some((m) => m.quest) ? heads.filter((m) => m.quest) : heads.length > 1 ? heads.filter((m) => m.who !== last) : heads;
+      if (!pool.length) break;
+      const m = pool[Math.floor(Math.random() * pool.length)];
+      got.add(m.id); out.push(m);
+      st.box.push({ id: m.id, at: nextBoss() });
+    }
+    persist();
+    return out;
+  }
+  // While you sit at your desk, somebody writes every so often.
+  setInterval(() => {
+    const st = saved.story;
+    if (S || $('#desk').hidden || document.hidden || document.querySelector('dialog[open]') || !st.trained.basics) return;
+    if (st.box.filter((x) => x.at === nextBoss()).length >= 6) return;
+    const [m] = deliver(1);
+    if (!m) return;
+    const had = document.activeElement?.dataset?.mail, list = $('#desk .mails'), top = list.scrollTop;
+    list.innerHTML = mailRows();
+    list.scrollTop = top;
+    if (had) $(`[data-mail="${had}"]`)?.focus({ preventScroll: true });
+    notify({ avatar: face(m.who), name: PEOPLE[m.who].name, app: 'New mail', text: m.subject });
+  }, 22000);
+  function mailRows() {
+    const st = saved.story, next = nextBoss(), rows = [];
+    const row = (key, pic, from, subject, tag) => `<li><button type="button" data-mail="${key}" ${String(openMail) === String(key) ? 'aria-current="true"' : ''}>${pic}<div><b><span class="sub">${esc(from)}</span>${tag}</b><span class="sub">${esc(subject)}</span></div></button></li>`;
+    const NEW = '<span class="tag new">NEW</span>';
+    for (let i = BOSSES.length; i >= 0; i--) {
+      const b = BOSSES[i], won = b && st.beaten[b.id];
+      if (b && (won || i <= next)) rows.push(row(i, ava(b.id), b.name, fillText(b.mail.subject, bossDef(i)), won ? '<span class="tag">WON</span>' : `<span class="tag boss">FIGHT</span>`));
+      for (const x of st.box.filter((y) => y.at === i).reverse()) {
+        const m = MAILS.find((y) => y.id === x.id);
+        if (m) rows.push(row('side:' + m.id, face(m.who), PEOPLE[m.who].name, m.subject, m.quest ? (st.trained[m.quest] ? '<span class="tag">DONE</span>' : '<span class="tag quest">QUEST</span>') : st.read[m.id] ? '' : NEW));
+      }
+    }
+    rows.push(row('welcome', ava('dave'), 'Dave Dividend', MC.story.welcome.subject, st.trained.basics ? '<span class="tag">DONE</span>' : ''));
+    return rows.join('');
+  }
   function renderDesk() {
     const st = saved.story, next = nextBoss();
     if (openMail === null) openMail = !st.trained.basics && !st.beaten[BOSSES[0].id] ? 'welcome' : Math.min(next, BOSSES.length - 1);
-    const rivals = BOSSES.map((b, i) => `<li class="${st.beaten[b.id] ? 'won' : i === next ? 'now' : 'locked'}">${ava(b.id, i > next ? 'shade' : '')}${st.beaten[b.id] ? '<span class="stamp">BEATEN</span>' : ''}${i <= next ? esc(b.name) : '???'}</li>`).join('');
-    const row = (key, who, from, subject, tag) => `<li><button type="button" data-mail="${key}" ${String(openMail) === String(key) ? 'aria-current="true"' : ''}>${ava(who)}<div><b><span class="sub">${esc(from)}</span>${tag}</b><span class="sub">${esc(subject)}</span></div></button></li>`;
-    const rows = [];
-    for (let i = Math.min(next, BOSSES.length - 1); i >= 0; i--) {
-      const b = BOSSES[i];
-      rows.push(row(i, b.id, b.name, fillText(b.mail.subject, bossDef(i)), st.beaten[b.id] ? '<span class="tag">WON</span>' : st.read[b.id] ? '' : '<span class="tag new">NEW</span>'));
+    if (st.trained.basics && st.stage !== next) { // a new round brings news from outside
+      st.stage = next;
+      deliver(2, next > 0 && Math.random() < 0.75);
     }
-    rows.push(row('welcome', 'cfo', 'Victor Ledger', MC.story.welcome.subject, st.trained.basics ? '<span class="tag">DONE</span>' : ''));
+    const rivals = BOSSES.map((b, i) => {
+      const won = st.beaten[b.id], known = won || i <= next;
+      return `<li class="${won ? 'won' : i === next ? 'now' : 'locked'}">${ava(b.id, known ? '' : 'shade')}${won ? '<span class="stamp">BEATEN</span>' : ''}${known ? esc(b.name) : '???'}</li>`;
+    }).join('');
     $('#desk').innerHTML = `
       <header class="bar">${backBtn}<h1>Your desk, Silvergirl & Co.</h1>
-        <div class="right"><span>${st.champion ? 'World Cup champion' : `${wonCount()} of ${BOSSES.length} beaten`}</span><button class="tbtn" type="button" id="wipeStory">Restart story</button></div></header>
+        <div class="right"><span>${questsDone()} of ${QUESTS.length} side quests</span><span>${st.champion ? 'World Cup champion' : `${wonCount()} of ${BOSSES.length} beaten`}</span><button class="tbtn" type="button" id="wipeStory">Restart story</button></div></header>
       <div class="monitor">
         <div class="screenbox">
-          <ol class="rivals" aria-label="The nine rounds">${rivals}</ol>
-          <div class="mailapp"><ol class="mails" aria-label="Inbox">${rows.join('')}</ol><article class="mailview" id="mailView"></article></div>
+          <ol class="rivals" aria-label="All ten rounds">${rivals}</ol>
+          <div class="mailapp"><ol class="mails" aria-label="Inbox">${mailRows()}</ol><article class="mailview" id="mailView"></article></div>
         </div>
         <div class="chin"><span>SILVERGIRL 386</span><i></i></div>
       </div>`;
@@ -213,8 +262,16 @@
     const body = (ls) => `<div class="m-body">${ls.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
     if (openMail === 'welcome') {
       const w = MC.story.welcome;
-      el.innerHTML = `<div class="m-head">${ava('cfo', 'lg')}<div><h2>${esc(w.subject)}</h2><p>From <strong>Victor Ledger</strong>, your boss</p><p>${w.time}</p></div></div>${body(w.body)}
+      el.innerHTML = `<div class="m-head">${ava('dave', 'lg')}<div><h2>${esc(w.subject)}</h2><p>From <strong>Dave Dividend</strong>, your manager</p><p>${w.time}</p></div></div>${body(w.body)}
         <div class="steps"><button class="btn${st.trained.basics ? '' : ' primary'}" type="button" data-act="train" data-id="basics">${st.trained.basics ? 'Repeat lesson' : 'Start lesson'}<small>Your first model</small></button></div>`;
+      return;
+    }
+    const side = sideMail(openMail);
+    if (side) {
+      const p = PEOPLE[side.who], q = side.quest && MC.training.lessons[side.quest], done = q && st.trained[side.quest];
+      if (!st.read[side.id]) { st.read[side.id] = true; persist(); $(`[data-mail="${openMail}"] .tag.new`)?.remove(); }
+      el.innerHTML = `<div class="m-head">${face(side.who, 'lg')}<div><h2>${esc(side.subject)}</h2><p>From <strong>${esc(p.name)}</strong>, ${esc(p.role)}</p><p>${side.time}</p></div></div>${body(side.body)}
+        ${q ? `<div class="steps"><button class="btn${done ? '' : ' primary'}" type="button" data-act="train" data-id="${side.quest}">${done ? 'Ride again' : 'Start side quest'}<small>${esc(q.title)}</small></button></div>` : ''}`;
       return;
     }
     const b = BOSSES[openMail], def = bossDef(openMail), won = st.beaten[b.id], rec = st.record[b.id];
@@ -226,16 +283,16 @@
         <p>From <strong>${esc(b.name)}</strong>, ${esc(b.facet)}</p><p>${b.mail.time}</p>
         <p>At stake: <strong>${esc(def.company)}</strong></p></div></div>
       ${body(b.mail.body.map(T))}
-      <div class="tip">${ava(coachFor(b.id).id)}<p><b>${coachFor(b.id).says}</b>${esc(b.mail.tip)}</p></div>
+      <div class="tip">${ava('dave')}<p><b>Dave says</b>${esc(b.mail.tip)}</p></div>
       <div class="steps">
         <div class="stepbox">1. Read<small>${won ? `Beaten${rec && rec.margin ? `, won by ${fmtTime(rec.margin, false)}` : ''}` : 'Done'}</small></div>
-        <button class="btn${done || won ? '' : ' primary'}" type="button" data-act="train" data-id="${b.id}">2. Train<small>${done ? 'Done. Train again?' : `Learn ${esc(b.model.toLowerCase().replace('dcf with wacc', 'the DCF'))} ${b.id === 'cfo' ? 'from your notes' : 'with Victor'}`}</small></button>
+        <button class="btn${done || won ? '' : ' primary'}" type="button" data-act="train" data-id="${b.id}">2. Train<small>${done ? 'Done. Train again?' : `Learn ${esc(b.model.toLowerCase().replace('dcf with wacc', 'the DCF'))} with Dave`}</small></button>
         <button class="btn${done || won ? ' primary' : ''}" type="button" data-act="fight" data-id="${openMail}">3. ${won ? 'Rematch' : 'Fight'}<small>${cells} cells. ${esc(first(b))} needs ${fmtTime(bossTime(openMail), false)}</small></button>
       </div>`;
   }
   $('#desk').addEventListener('click', (e) => {
     const m = e.target.closest('[data-mail]');
-    if (m) { openMail = m.dataset.mail === 'welcome' ? 'welcome' : +m.dataset.mail; sfx('pick'); const k = m.dataset.mail; renderDesk(); $(`[data-mail="${k}"]`).focus(); if (innerWidth <= 1020) $('#mailView').scrollIntoView({ block: 'start' }); return; }
+    if (m) { const k = m.dataset.mail, top = $('#desk .mails').scrollTop; openMail = /^\d+$/.test(k) ? +k : k; sfx('pick'); renderDesk(); $('#desk .mails').scrollTop = top; $(`[data-mail="${k}"]`).focus({ preventScroll: true }); if (innerWidth <= 1020) $('#mailView').scrollIntoView({ block: 'start' }); return; }
     const a = e.target.closest('[data-act]');
     if (a) { sfx('pick'); if (a.dataset.act === 'train') startTraining(a.dataset.id); else startBoss(+a.dataset.id); return; }
     if (e.target.closest('#wipeStory') && confirm('Restart the story from day one? Your daily and endless records are kept.')) { saved.story = newStory(); openMail = null; persist(); startStory(); }
@@ -364,8 +421,8 @@
       const cx = dlg.querySelector('canvas').getContext('2d');
       cx.imageSmoothingEnabled = false;
       const box = dlg.querySelector('.talk'), who = dlg.querySelector('.who'), out = dlg.querySelector('.line'), btn = dlg.querySelector('[data-act="next"]');
-      const idOf = (w) => (w === 'y' ? 'you' : w === 'v' ? 'cfo' : w === 'b' ? boss.id : w === 'n' ? null : w);
-      const nameOf = (id) => (id === 'you' ? 'YOU' : first(BOSSES.find((b) => b.id === id)).toUpperCase());
+      const idOf = (w) => (w === 'y' ? 'you' : w === 'v' ? 'cfo' : w === 'd' ? 'dave' : w === 'b' ? boss.id : w === 'n' ? null : w);
+      const nameOf = (id) => (id === 'you' ? 'YOU' : id === 'dave' ? 'DAVE' : first(BOSSES.find((b) => b.id === id)).toUpperCase());
       const hasYou = lines.some((l) => l[0] === 'y');
       let i = -1, full = '', shown = 0, speaking = null, right = null, face = mood, timer = 0, anim = 0, t = 0, how = 'end';
       const tint = document.createElement('canvas'), tc = tint.getContext('2d');
@@ -405,7 +462,7 @@
         face = mo || (speaking === 'you' ? 'idle' : /[A-Z]{5,}/.test(full) && mood !== 'hurt' ? 'angry' : mood);
         box.classList.toggle('narr', !speaking);
         who.textContent = speaking ? nameOf(speaking) : '';
-        box.style.setProperty('--wc', speaking === 'you' ? '#35587c' : (BOSSES.find((b) => b.id === speaking) || {}).color || '#35587c');
+        box.style.setProperty('--wc', speaking === 'you' ? '#35587c' : speaking === 'dave' ? '#2a8a5a' : (BOSSES.find((b) => b.id === speaking) || {}).color || '#35587c');
         out.textContent = '';
         btn.textContent = i === lines.length - 1 ? cta : 'Next';
         clearInterval(timer);
@@ -483,8 +540,8 @@
     notify({ avatar: ava(b.id, '', FACE[kind] || 'idle'), name: b.name, app: b.app, text: fillText(lines[i], S.def), tone: TONE[kind] });
   }
   function cameo() {
-    const c = MC.story.cameos[Math.floor(Math.random() * MC.story.cameos.length)];
-    notify({ avatar: MC.tile(c.letter, c.color), name: c.name, app: c.app, text: c.text });
+    const c = TEXTS[Math.floor(Math.random() * TEXTS.length)], p = PEOPLE[c.who];
+    notify({ avatar: face(c.who), name: p.name, app: p.app, text: c.text });
     S.lastTaunt = performance.now();
   }
 
@@ -538,7 +595,7 @@
     if (!boss) {
       hud.className = 'hud simple';
       hud.innerHTML = mode === 'train'
-        ? `<div class="what"><b>TRAINING</b>${esc(S.def.title)}</div><div class="pips" id="pips"></div><div class="tail"><button class="tbtn" type="button" data-hud="leave">Leave</button></div>`
+        ? `<div class="what"><b>${S.def.loot ? 'SIDE QUEST' : 'TRAINING'}</b>${esc(S.def.title)}</div><div class="pips" id="pips"></div><div class="tail"><button class="tbtn" type="button" data-hud="${saved.story.trained[S.ctx.id] || S.def.loot ? 'leave">Leave' : 'skip">Skip tutorial'}</button></div>`
         : `<div class="what"><b>${esc(S.def.module.split(/[,#]/)[0].trim().toUpperCase())}</b>${esc(S.def.title)}</div><div class="tail"><span class="pen" id="pen"></span><span class="clock" id="clock"></span><button class="tbtn" type="button" data-hud="pause">Pause</button></div>`;
       return;
     }
@@ -555,7 +612,13 @@
     const a = e.target.closest('[data-hud]')?.dataset.hud;
     if (!a || !S || S.countdown) return;
     sfx('pick');
-    if (a === 'leave' || S.done) leave(); else showIntro();
+    if (a === 'skip') { // counts as trained, so the desk moves you on to the fight
+      const { id } = S.ctx;
+      saved.story.trained[id] = saved.story.intro = true;
+      persist();
+      openMail = id === 'basics' ? null : openMail;
+      showPage('desk');
+    } else if (a === 'leave' || S.done) leave(); else showIntro();
   });
   function setFace(side, id, mood) {
     const img = $(`#${side}Ava img`);
@@ -854,7 +917,7 @@
     dlg.innerHTML = `
       <div class="dhead lose"><div>Round ${S.ctx.bossIdx + 1}</div><h2>${esc(boss.name)} finished first</h2></div>
       <div class="dbody">
-        <div class="margin lost">${ava(coachFor(boss.id).id, '', 'angry')}<p>You had <b>${youDone()} of ${S.race.cells.length}</b> cells. ${boss.id === 'cfo' ? 'He’s still the boss. For now.' : `${esc(S.def.company)} hasn’t signed with them yet. Get back in there.`}</p></div>
+        <div class="margin lost">${ava('dave', '', 'hurt')}<p>You had <b>${youDone()} of ${S.race.cells.length}</b> cells. ${boss.id === 'cfo' ? 'That’s further than I ever got. Go again.' : `${esc(S.def.company)} hasn’t signed with them yet. Shake it off and go again.`}</p></div>
         <p>The numbers are the same until midnight, so use what you learned. Fill right and Fill down land several hits at once. Hints and answers give your rival extra time.</p>
         <div class="dfoot"><button class="btn" type="button" data-act="review">Review sheet</button>
           <button class="btn" type="button" data-act="train">Train again</button>
@@ -901,7 +964,8 @@
   // ---------- training ----------
   function startTraining(id) {
     if (S) { stopClock(); S = null; }
-    openMail = id === 'basics' ? 'welcome' : BOSSES.findIndex((b) => b.id === id);
+    const q = QUESTS.find((m) => m.quest === id);
+    openMail = id === 'basics' ? 'welcome' : q ? 'side:' + q.id : BOSSES.findIndex((b) => b.id === id);
     openLevel(MC.training.lesson(id), { mode: 'train', id });
   }
   const stepOf = () => S.def.steps[S.step];
@@ -920,8 +984,8 @@
   }
   const codeText = (t) => esc(MC.training.stepText(S.sheet, t)).replace(/`([^`]+)`/g, '<code>$1</code>');
   function renderCoach(fresh) {
-    const st = stepOf(), el = $('#coach'), bad = S.stuck, who = coachFor(S.ctx.id);
-    el.innerHTML = `<div class="c-top">${ava(who.id, 'lg', bad ? (who.id === 'you' ? 'hurt' : 'angry') : S.praised ? 'smug' : 'idle')}<div><b>${who.name}</b>Step ${S.step + 1} of ${S.def.steps.length}</div></div>
+    const st = stepOf(), el = $('#coach'), bad = S.stuck;
+    el.innerHTML = `<div class="c-top">${ava(S.def.coach, 'lg', bad ? 'hurt' : S.praised ? 'smug' : 'idle')}<div><b>${S.def.coach === 'scout' ? 'COLT' : 'DAVE'}</b>Step ${S.step + 1} of ${S.def.steps.length}</div></div>
       <p class="c-say">${codeText(st.say)}</p>
       ${bad ? `<div class="c-err"><b>${esc(bad.title)}</b>${esc(bad.issues[0] || 'Try that one again.')}</div>` : ''}
       <div class="c-foot">${st.do ? '<button class="btn" type="button" data-act="show">Show me</button>' : '<button class="btn primary" type="button" data-act="next">Next</button>'}</div>`;
@@ -996,8 +1060,19 @@
     persist();
     sfx('win');
     const dlg = $('#doneDlg');
+    if (S.def.loot) {
+      dlg.innerHTML = `<div class="dhead"><div>Side quest</div><h2>${esc(S.def.title)}: done</h2></div>
+        <div class="dbody"><div class="stakes">${ava('scout', 'md', 'smug')}<p>Nice ridin’, partner. Keep these in your saddlebag.</p></div>
+          <ul class="learn">${S.def.learn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          <p class="loot"><b>You got:</b> ${esc(S.def.loot)}</p><p class="fine">The numbers are made up for practice. It’s a lesson, not financial advice.</p>
+          <div class="dfoot"><button class="btn" type="button" data-act="train">Ride again</button><button class="btn primary" type="button" data-act="leave">Your desk</button></div></div>`;
+      dlg.dataset.share = '';
+      dlg.showModal();
+      dlg.querySelector('.btn.primary').focus();
+      return;
+    }
     dlg.innerHTML = `<div class="dhead hot"><div>Training</div><h2>${esc(S.def.title)}: learned</h2></div>
-      <div class="dbody"><div class="stakes">${ava(coachFor(id).id, 'md', id === 'cfo' ? 'smug' : 'idle')}<p>${b ? `You’re ready for ${esc(b.name)}. Remember these.` : 'Remember these. I won’t say them twice.'}</p></div>
+      <div class="dbody"><div class="stakes">${ava('dave', 'md', 'smug')}<p>${b ? `You’re ready for ${esc(b.name)}. Remember these.` : 'Remember these and you’ll be fine.'}</p></div>
         <ul class="learn">${S.def.learn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         <div class="dfoot"><button class="btn" type="button" data-act="train">Train again</button>${b ? `<button class="btn" type="button" data-act="leave">Your desk</button><button class="btn primary" type="button" data-act="fight">Fight ${esc(first(b))}</button>` : `<button class="btn primary" type="button" data-act="${fresh ? 'firstmail' : 'leave'}">Continue</button>`}</div></div>`;
     dlg.dataset.share = '';
@@ -1614,12 +1689,13 @@
 
   function route() {
     const h = location.hash.slice(1);
-    const boss = /^story-([1-9])$/.exec(h), train = /^train-(\w+)$/.exec(h);
+    const boss = /^story-([1-9]|10)$/.exec(h), train = /^train-(\w+)$/.exec(h);
     if (h) pressed = true;
     if (['daily', 'endless'].includes(h)) showPage(h);
     else if (boss && saved.story.intro && unlocked(+boss[1] - 1)) { showPage('desk'); startBoss(+boss[1] - 1); }
     else if (train && train[1] === 'basics') startTraining('basics');
     else if (train && BOSSES.some((b, i) => b.id === train[1] && unlocked(i))) startTraining(train[1]);
+    else if (train && saved.story.intro && QUESTS.some((m) => m.quest === train[1] && saved.story.box.some((x) => x.id === m.id))) startTraining(train[1]);
     else if ((h === 'desk' || boss || train) && saved.story.intro) showPage('desk');
     else showPage('title');
   }

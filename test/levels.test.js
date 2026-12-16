@@ -102,7 +102,10 @@ for (let i = 0; i < 30; i++) {
 // Training lessons: the steps must teach every yellow cell, and every reference in the text must resolve
 require('../public/training.js');
 const T = MC.training;
-for (const id of ['basics', ...MC.story.bosses.map((b) => b.id)]) {
+require('../public/inbox.js');
+for (const b of MC.story.bosses) if (!T.lessons[b.id]) fail(`no training for ${b.id}`);
+for (const m of MC.inbox.mails) if (!MC.inbox.people[m.who] || !m.subject || !m.body.length || (m.quest && !T.lessons[m.quest])) fail(`broken mail ${m.id}`);
+for (const id of Object.keys(T.lessons)) {
   if (!T.lessons[id]) { fail(`no training for ${id}`); continue; }
   const def = T.lesson(id), sh = MC.buildLevel(def), get = MC.makeGetter(sh, { mode: 'ref' });
   const taught = new Set(def.steps.flatMap((st) => { T.stepText(sh, st.say); return T.stepCells(sh, st.do); }));

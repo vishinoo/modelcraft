@@ -49,7 +49,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Portraits */
 .ava { display: block; flex: none; width: 48px; height: 48px; border: 3px solid var(--ink); background: var(--ink); overflow: hidden; }
-.ava img { display: block; width: 100%; height: 100%; }
+.ava img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .ava.xs { width: 22px; height: 22px; border-width: 2px; }
 .ava.md { width: 70px; height: 70px; }
 .ava.lg { width: 152px; height: 107px; }
@@ -78,7 +78,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
 .win { background: var(--paper); border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
 .winbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--steel-lo); color: #fff; padding: 7px 10px 6px; border-bottom: 4px solid var(--ink); font-family: var(--px); font-size: 11px; line-height: 1.5; box-shadow: inset 0 3px 0 var(--steel); }
-.winbar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appicon { flex: none; image-rendering: auto; margin: -3px 0; }
+.winbar .progress { margin-left: auto; }
+.winbar > span:first-child, #winTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- your desk: the inbox ---------- */
 .desk { min-height: 100vh; padding: 18px clamp(12px, 3vw, 40px) 40px; background-color: #8a5f35; background-size: 8px; image-rendering: pixelated; }
@@ -88,7 +90,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .screenbox { background: var(--crt); border: 4px solid var(--ink); color: #d6f5d0; }
 .chin { display: flex; justify-content: space-between; align-items: center; padding: 10px 6px 14px; font-family: var(--px); font-size: 10px; color: var(--muted); }
 .chin i { width: 18px; height: 8px; background: var(--green); border: 2px solid var(--ink); }
-.rivals { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); border-bottom: 4px solid var(--ink); background: #0d1c1e; }
+.rivals { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); border-bottom: 4px solid var(--ink); background: #0d1c1e; }
 .rivals li { position: relative; padding: 10px 6px 8px; text-align: center; font-size: 18px; line-height: 1.05; color: #8fb59a; border-right: 2px solid #1f3d3c; }
 .rivals li:last-child { border-right: 0; }
 .rivals .ava { margin: 0 auto 6px; width: 56px; height: 56px; }
@@ -99,7 +101,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rivals li.won .ava img { filter: grayscale(1) brightness(.7); }
 .rivals .stamp { position: absolute; top: 26px; left: 50%; transform: translateX(-50%) rotate(-10deg); background: var(--red); color: #fff; border: 2px solid var(--ink); font-family: var(--px); font-size: 9px; padding: 5px 5px 3px; white-space: nowrap; }
 .mailapp { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 460px; }
-.mails { border-right: 4px solid var(--ink); background: #10211f; }
+.mails { border-right: 4px solid var(--ink); background: #10211f; max-height: 640px; overflow-y: auto; scrollbar-color: #4fc45a #10211f; }
 .mails button { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 9px 10px; background: none; border: 0; border-bottom: 2px solid #1f3d3c; color: #a9cfae; font-size: 20px; line-height: 1.1; }
 .mails b { display: flex; justify-content: space-between; gap: 8px; font-weight: 400; color: #fff; }
 .mails span.sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -108,6 +110,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mails button:hover { background: #1b3738; }
 .mails button:focus-visible { outline-offset: -4px; }
 .tag { font-family: var(--px); font-size: 9px; padding: 4px 4px 2px; color: var(--ink); background: var(--green); align-self: center; white-space: nowrap; }
+.tag.boss { background: var(--red); color: #fff; }
+.tag.quest { background: #e8a860; }
+.fine { font-size: 19px; color: var(--muted); }
 .tag.new { background: var(--gold); animation: blink 1.1s steps(1) infinite; }
 .mailview { background: var(--paper); color: var(--ink); padding: 20px clamp(14px, 2.4vw, 30px) 26px; display: flex; flex-direction: column; gap: 18px; }
 .m-head { display: flex; gap: 18px; align-items: flex-start; }
@@ -262,9 +267,9 @@ code { font-family: var(--tx); background: var(--crt); color: #9ff0a0; padding: 
 .splits .mark { width: 12px; height: 12px; border: 2px solid var(--ink); }
 .splits li.done .mark { background: var(--green); } .splits li.err .mark { background: var(--red); }
 
-/* Training: Victor at your shoulder */
+/* Training: Dave at your shoulder */
 .coach { background: var(--paper); border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
-.c-top { display: flex; align-items: flex-end; gap: 12px; padding: 12px 14px 0; background: var(--red); border-bottom: 4px solid var(--ink); color: #fff; }
+.c-top { display: flex; align-items: flex-end; gap: 12px; padding: 12px 14px 0; background: #1f6b46; border-bottom: 4px solid var(--ink); color: #fff; }
 .c-top .ava { margin-bottom: -4px; border-bottom-width: 4px; }
 .c-top div { padding-bottom: 12px; }
 .c-top b { display: block; font-family: var(--px); font-size: 12px; line-height: 1.6; font-weight: 400; }
@@ -360,7 +365,8 @@ code { font-family: var(--tx); background: var(--crt); color: #9ff0a0; padding: 
   .clock { font-size: 15px; min-width: 0; }
   .hud.simple { flex-wrap: wrap; gap: 8px 14px; }
   .monitor { padding: 10px 10px 0; }
-  .rivals .ava { width: 28px; height: 28px; border-width: 2px; } .rivals li { padding: 6px 0; font-size: 0; } .rivals .stamp { display: none; }
+  .mails { max-height: 46vh; }
+  .rivals .ava { width: 26px; height: 26px; border-width: 2px; } .rivals li { padding: 6px 0; font-size: 0; } .rivals .stamp { display: none; }
   .steps { grid-template-columns: 1fr; } .steps .btn, .steps .stepbox { min-height: 0; }
   .m-head .ava.lg { width: 100px; height: 70px; }
   .stats { grid-template-columns: 1fr 1fr; } .stats div:nth-child(2) { border-right: 0; } .stats div:nth-child(-n+2) { border-bottom: 3px solid var(--ink); }

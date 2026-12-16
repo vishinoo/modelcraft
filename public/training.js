@@ -1,5 +1,4 @@
-/* MODELCRAFT training: small guided models taught by Victor Ledger, your boss at Silvergirl.
-   The last lesson, for the fight against Victor himself, is your own notebook.
+/* MODELCRAFT training: small guided models taught by Dave Dividend, your manager at Silvergirl.
    Same row format as gen.js. Each step is one of
      { say }                a talking point, press Next
      { say, do: 'rev@B' }   build one cell
@@ -28,19 +27,19 @@
         { k: 'tot', l: 'Profit for the quarter', b: true, v: ['?SUM({gp@B}:{gp@D})'] },
       ],
       steps: [
-        { say: 'This is a model. Blue numbers are facts we were given. Leave them alone. Yellow cells are your job: each one needs a formula.' },
+        { say: 'This is a model. Blue numbers are facts we were given, so leave those alone. Yellow cells are your job: each one needs a formula.' },
         { do: 'rev@B', say: 'Revenue is cups sold times price. {rev@B} is already selected. Type `=`, click {cups@B}, type `*`, click {price@B}, then press Enter.' },
         { do: 'rev', say: 'February and March work the same way, so don’t retype it. Click {rev@B}, drag across to {rev@D}, then press Fill right. The references slide along for you.' },
-        { say: 'Why not just type 1,600? Because numbers change. When the price moves, a formula moves with it and a typed number is wrong. Type a number in a yellow cell and I’ll know. I always know.' },
+        { say: 'Why not just type 1,600? Because numbers change. When the price moves, a formula moves with it and a typed number is wrong. The checker catches typed numbers every time. It’s caught me plenty.' },
         { do: 'cogs', say: 'Now the cost of the coffee: cups times cost per cup. Build January in {cogs@B}, then fill right.' },
         { do: 'gp', say: 'Gross profit is what’s left: revenue minus cost. `={rev@B}-{cogs@B}`, then fill right.' },
         { do: 'gm', say: 'Margin is profit as a share of revenue. Divide gross profit by revenue. For division, use `/`.' },
         { do: 'tot', say: 'Last one. Add up the three months with SUM. Type `=SUM(`, drag from {gp@B} to {gp@D}, type `)` and press Enter.' },
-        { say: 'That’s a model. Every fight works exactly like this, with more rows and somebody shouting at you. You’re used to the shouting by now.' },
+        { say: 'That’s a model. Every fight works exactly like this, with more rows and somebody shouting at you. You’ll be fine. I’ll be right here.' },
       ],
     },
 
-    oldmoney: {
+    founder: {
       title: 'Burn and runway', learned: ['Closing cash = opening cash + profit', 'Next month opens where this one closed', 'Runway = cash ÷ monthly burn'],
       rows: [
         { cols: M3 },
@@ -57,7 +56,7 @@
         { k: 'run', l: 'Runway (months)', f: 'r2', b: true, v: ['?{ce@D}/{burn}'] },
       ],
       steps: [
-        { say: 'Startups lose money on purpose. Winston never asked how long until the cash is gone. That’s called runway, and you’re going to tell him.' },
+        { say: 'Startups lose money on purpose. The only question that matters is how long until the cash is gone. That’s called runway, and Brayden thinks it’s a mindset.' },
         { do: 'op', say: 'First, the burn: revenue minus total costs. It comes out negative, which shows up in brackets. That’s correct.' },
         { do: 'ce@B', say: 'Cash at the end of January is cash at the start plus operating profit. The profit is negative, so adding it lowers the cash.' },
         { do: 'cs', say: 'Now the trick behind every roll-forward: February opens where January closed. In {cs@C}, point at {ce@B}. Then fill right to March.' },
@@ -65,6 +64,38 @@
         { do: 'burn', say: 'Average the three months of burn. Put a minus sign in front so it reads as a positive number: `=-AVERAGE({op@B}:{op@D})`.' },
         { do: 'run', say: 'Runway is the cash left in {ce@D} divided by the average burn.' },
         { say: 'In the real fight, customers roll forward the same way: start, plus new, minus lost. Same trick, different row.' },
+      ],
+    },
+
+    oldmoney: {
+      title: 'The family trust', learned: ['Opening + gain − fee − spending = closing', 'Spending grows with inflation', 'Real value = balance ÷ price level'],
+      rows: [
+        { cols: Y3 }, { sec: 'Assumptions' },
+        { k: 'ret', l: 'Investment return', f: '%', v: [0.08, -0.05, 0.06] }, { k: 'feep', l: 'Managers’ fee', f: '%', v: [0.01, 0.01, 0.01] }, { k: 'inf', l: 'Inflation', f: '%', v: [0.03, 0.04, 0.03] },
+        { sec: 'The trust ($ millions)' },
+        { k: 'o', l: 'Opening balance', v: [50, '?{c<}', '?{c<}'] },
+        { k: 'gain', l: 'Investment gain / (loss)', v: rep(3, '?{o}*{ret}') },
+        { k: 'fee', l: 'Fee paid', v: rep(3, '?{o}*{feep}') },
+        { k: 'sp', l: 'Family spending', v: [3, '?{sp<}*(1+{inf})', '?{sp<}*(1+{inf})'] },
+        { k: 'c', l: 'Closing balance', b: true, v: rep(3, '?{o}+{gain}-{fee}-{sp}') },
+        { sec: 'After inflation' },
+        { k: 'idx', l: 'Price level (start = 1)', f: 'r4', v: ['?1+{inf}', '?{idx<}*(1+{inf})', '?{idx<}*(1+{inf})'] },
+        { k: 'real', l: 'What it can still buy', b: true, v: rep(3, '?{c}/{idx}') },
+        { cols: ['Value'] },
+        { k: 'left', l: 'Years of spending left', f: 'r2', b: true, v: ['?{c@D}/{sp@D}'] },
+      ],
+      steps: [
+        { say: 'A trust is a big pot of money a family lives off. It earns a bit, the managers take a bit, the family spends a bit. Same roll-forward you did for Brayden.' },
+        { do: 'gain', say: 'Gain is the opening balance times the return. One of these years is negative. Don’t tell Winston. Build {gain@B} and fill right; the later years fill in once they have an opening balance.' },
+        { do: 'fee', say: 'The managers charge a share of the opening balance, good year or bad.' },
+        { do: 'sp', say: 'Lunch gets dearer. Each year’s spending is last year’s × (1 + inflation). Start in {sp@C}.' },
+        { do: 'c', say: 'Closing balance: opening plus gain, minus fee, minus spending.' },
+        { do: 'o', say: 'Link the years: {o@C} points at {c@B}. Fill right and watch it all come alive.' },
+        { do: 'idx@B', say: 'Now inflation. The price level starts at 1, so year 1 is 1 + inflation.' },
+        { do: 'idx', say: 'After that, last year’s level × (1 + this year’s inflation).' },
+        { do: 'real', say: 'Divide the closing balance by the price level. That’s what the money can still buy, which is the only part that matters at lunch.' },
+        { do: 'left', say: 'Last closing balance ÷ last year’s spending. That’s the number that’ll let him sleep.' },
+        { say: 'Winston’s sheet runs five years, with a couple of totals at the bottom. Be gentle with him.' },
       ],
     },
 
@@ -91,7 +122,7 @@
         { do: 'p1@D p2@D p3@D', say: 'Market cap is the price tag on the shares: share price times number of shares. Build {p1@D}, then select {p1@D} to {p3@D} and press Fill down.' },
         { do: 'p1@G p2@G p3@G', say: 'Buy the company and you also take on its debt, but you get its cash. So enterprise value (EV) is market cap plus debt minus cash.' },
         { do: 'p1@I p2@I p3@I', say: 'Divide EV by EBITDA. That’s the multiple: how many years of earnings buyers are paying for.' },
-        { do: 'med', say: 'Take the MEDIAN of the three. It ignores the one weird peer. There’s always one weird peer. In this office it’s you.' },
+        { do: 'med', say: 'Take the MEDIAN of the three. It ignores the one weird peer. There’s always one weird peer. In this office it’s me.' },
         { do: 'iev', say: 'Now use it on us: our EBITDA times the median multiple gives our implied EV.' },
         { do: 'ieq ipx', say: 'Walk back down: take off debt minus cash to get equity value, then divide by the number of shares.' },
         { say: 'Margo will also use P/E: market cap divided by net income. P/E gives you equity value directly, so skip the debt step there.' },
@@ -267,15 +298,15 @@
         { k: 'ccg', l: 'Constant-currency growth', f: '%', b: true, v: ['?SUM({cc@B}:{cc@C})/SUM({d0@B}:{d0@C})-1'] },
       ],
       steps: [
-        { say: 'Two rates. 7.80 means it takes 7.80 Hong Kong dollars to buy one US dollar. 1.25 means one pound buys 1.25 US dollars. Opposite ways round. That’s how Rex gets people.' },
+        { say: 'Two rates. 7.80 means it takes 7.80 Hong Kong dollars to buy one US dollar. 1.25 means one pound buys 1.25 US dollars. Opposite ways round. That’s how Rex gets people. He got me twice.' },
         { do: 'u0', say: 'So turn them the same way first. The flag in {per@B} is 1 when you must divide. `=IF({per@B}=1,1/{q0@B},{q0@B})`. One formula, works for both. Fill right.' },
         { do: 'u1', say: 'Same again with this year’s rates.' },
         { do: 'd0 d1', say: 'Now every rate is dollars per unit, so you just multiply. Last year’s revenue uses last year’s rate. This year’s uses this year’s. Don’t mix them.' },
         { do: 'cc', say: 'Now mix them, on purpose. This year’s local revenue at last year’s rate. That’s constant currency: what we’d have earned if the rates had stood still.' },
-        { do: 'fx', say: 'The gap between real dollars and constant currency is what the rates did for you. It isn’t talent.' },
+        { do: 'fx', say: 'The gap between real dollars and constant currency is what the rates did for you. It’s luck, not skill.' },
         { do: 'gr', say: 'Reported growth: both markets this year, divided by both markets last year, minus 1. Use two SUMs.' },
         { do: 'ccg', say: 'Same sum with the constant-currency row on top. That’s the growth the business actually earned.' },
-        { say: 'Rex does four markets and adds costs. Then a hedge: if half the profit is hedged, a fall only hurts the other half. Loss × (1 − share hedged). Now go and shut him up.' },
+        { say: 'Rex does four markets and adds costs. Then a hedge: if half the profit is hedged, a fall only hurts the other half. Loss × (1 − share hedged). You’ve got this.' },
       ],
     },
 
@@ -309,7 +340,7 @@
         { do: 'pre', say: 'Start value, plus total profit, minus the management fee. He charges that for showing up: `={nav@B}+{tot@H}-{nav@B}*{mf@B}`.' },
         { do: 'pfee', say: 'Then he takes a cut of the profit, but only above the high-water mark, the most the fund has ever been worth. `=MAX({pre@B}-{hwm@B},0)*{pf@B}`. MAX stops a bad year paying him a negative fee.' },
         { do: 'nret', say: 'What’s left, over what they started with, minus 1. That’s what the investors actually got. Nobody likes this row.' },
-        { say: 'Max has five positions and more rows. Same idea. He’ll be tired. Don’t feel sorry for him.' },
+        { say: 'Max has five positions and more rows. Same idea. He’ll be tired. So am I, but I’m rooting for you.' },
       ],
     },
 
@@ -339,7 +370,7 @@
         { k: 'chk', l: 'Balance check (must be 0)', f: 'chk', b: true, v: rep(3, '?SUM({cash}:{ppe})-{debt}-{eq}') },
       ],
       steps: [
-        { say: 'Okay. He won’t teach me this one, so it’s just me and my notes. Three statements, one machine: profit feeds cash, cash feeds the balance sheet, and the balance sheet has to balance.' },
+        { say: 'Okay. The big one. These are my notes from 2009, coffee stains and all. Three statements, one machine: profit feeds cash, cash feeds the balance sheet, and the balance sheet has to balance.' },
         { do: 'rev ni', say: 'Start with income. Revenue is last year’s × (1 + growth). Net income is revenue × net margin. Build Year 1, then fill right.' },
         { do: 'ar', say: 'Receivables are sales nobody has paid us for yet: revenue × receivables %.' },
         { do: 'dar', say: 'If receivables go up, that’s cash Silvergirl doesn’t have yet. So it’s last year’s minus this year’s: `={ar@B}-{ar@C}`.' },
@@ -348,14 +379,14 @@
         { do: 'ppe', say: 'Equipment grows with capex and wears out with depreciation: last year + capex − depreciation.' },
         { do: 'debt eq', say: 'Debt falls by the repayment. Equity grows by net income.' },
         { do: 'chk', say: 'The moment of truth. Assets minus debt minus equity: `=SUM({cash@B}:{ppe@B})-{debt@B}-{eq@B}`. If it isn’t zero, something is broken.' },
-        { say: 'Zero. Every year. Victor’s books add more rows (inventory, payables, taxes, maybe dividends) but it’s the same machine. Watch the signs: his cash flow statement shows capex as a negative number. I can do this.' },
+        { say: 'Zero. Every year. Victor’s books add more rows (inventory, payables, taxes, maybe dividends) but it’s the same machine. Watch the signs: his cash flow statement shows capex as a negative number. That’s exactly what got me. It won’t get you.' },
       ],
     },
   };
 
   function lesson(id) {
     const L = lessons[id];
-    return { id: 'train-' + id, module: 'Training', title: L.title, par: 0, brief: '', learn: L.learned, rows: L.rows, colKeys: L.colKeys, colFmt: L.colFmt, steps: L.steps };
+    return { id: 'train-' + id, module: 'Training', title: L.title, par: 0, brief: '', learn: L.learned, rows: L.rows, colKeys: L.colKeys, colFmt: L.colFmt, steps: L.steps, coach: L.coach || 'dave', loot: L.loot };
   }
   // 'rev@B cogs' -> the matching target cell keys, in order.
   function stepCells(sheet, spec) {
