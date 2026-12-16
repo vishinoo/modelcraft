@@ -67,7 +67,7 @@
         if (typeof spec === 'number') {
           cell.kind = 'input';
           cell.value = spec;
-          cell.fixed = !!row.fixed;
+          cell.fixed = Array.isArray(row.fixed) ? row.fixed.includes(cc) : !!row.fixed; // [1] fixes only column B
         } else if (spec[0] === '=') {
           cell.kind = 'given';
           cell.formula = resolve(spec, rr, cc);

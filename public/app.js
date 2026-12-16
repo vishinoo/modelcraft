@@ -1,24 +1,31 @@
-/* MODELCRAFT UI: home screen, spreadsheet editor, live checking, timer and splits. */
+/* MODELCRAFT app: title menu, your desk (the story inbox), daily and endless modes, cutscenes,
+   training with Victor, fights, and the spreadsheet editor they all share. */
 (function () {
   const MC = window.MC;
   const $ = (s) => document.querySelector(s);
   const HINT_PENALTY = 30000;
   const FILL_PENALTY = 90000;
+  const sfx = MC.audio.sfx;
 
   // ---------- persistence ----------
   const STORE_KEY = 'modelcraft.v1';
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { saved = {}; }
+  const STORY_V = 2; // the nine-round ladder
+  const newStory = () => ({ v: STORY_V, intro: false, beaten: {}, record: {}, trained: {}, read: {}, champion: false });
   saved.best = saved.best || {};
-  saved.story = saved.story || { beaten: {} };
+  if (saved.story && saved.story.v !== STORY_V) { saved.storyV1 = saved.story; saved.story = null; } // old ladder, different rivals
+  saved.story = Object.assign(newStory(), saved.story);
   saved.daily = saved.daily || {};
-  saved.story.record = saved.story.record || {};
+  saved.sound = saved.sound || 'all';
   saved.inf = Object.assign({ solved: 0, bestRun: 0, cells: 0, time: 0, recent: [], kinds: MC.KINDS.slice() }, saved.inf);
+  if (!saved.inf.v) { saved.inf.v = 2; for (const k of ['fx', 'fund']) if (!saved.inf.kinds.includes(k)) saved.inf.kinds.push(k); }
   // Generated puzzles change daily, so their split records only matter for today.
   for (const id of Object.keys(saved.best)) {
-    if (/^(daily|story)-/.test(id) && !id.endsWith(MC.todayStr())) delete saved.best[id];
+    if (!id.endsWith(MC.todayStr())) delete saved.best[id];
   }
-  const persist =() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) { /* storage unavailable */ } };
+  const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) { /* storage unavailable */ } };
+  MC.audio.setLevel(saved.sound);
 
   // ---------- formatting ----------
   function fmtTime(ms, tenths = true) {
@@ -43,6 +50,7 @@
       case 'x': return a.toFixed(1) + 'x';
       case 'x2': return a.toFixed(2) + 'x';
       case 'px': return paren('$' + a.toFixed(2), neg);
+      case 'flag': return String(v);
       case 'r2': return v.toFixed(2);
       case 'r4': return v.toFixed(4);
       case 'n': return paren(a.toLocaleString('en-US', { maximumFractionDigits: Number.isInteger(a) ? 0 : 1 }), neg);
@@ -62,21 +70,17 @@
   }
 
   // ---------- shared bits ----------
-  function starsHtml(n) {
-    return `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<span class="off">${'★'.repeat(3 - n)}</span></span>`;
-  }
-  const ava = (id, cls = '') => `<span class="ava ${cls}">${MC.avatar(id)}</span>`;
+  const starImg = (on, cls) => MC.icon('star', on ? '#f2b632' : '#d8cfb2', '#0b0a10', cls);
+  const starsHtml = (n, big) => `<span class="stars${big ? ' big' : ''}" role="img" aria-label="${n} of 3 stars">${[1, 2, 3].map((i) => starImg(i <= n)).join('')}</span>`;
+  const ava = MC.ava;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const BOSSES = MC.story.bosses;
+  const first = (b) => ({ valuation: 'Dr. Groth', credit: 'Carl' }[b.id] || b.name.split(' ')[0]);
+  // Victor teaches everything except how to beat Victor: for that you have your own notes.
+  const coachFor = (id) => (id === 'cfo' ? { id: 'you', name: 'YOUR NOTES', says: 'Your notes say' } : { id: 'cfo', name: 'VICTOR', says: 'Victor says' });
   const nextBoss = () => { const i = BOSSES.findIndex((b) => !saved.story.beaten[b.id]); return i === -1 ? BOSSES.length : i; };
   const unlocked = (i) => i <= nextBoss();
-  function trophySvg(lit) {
-    return `<svg class="trophy${lit ? ' lit' : ''}" viewBox="0 0 64 72" aria-hidden="true">
-      <path d="M16 6h32v14c0 11-7 19-16 19S16 31 16 20z" class="cup"/>
-      <path d="M16 11H7v5c0 7 5 12 11 12M48 11h9v5c0 7-5 12-11 12" class="arm"/>
-      <path d="M28 39h8v9h-8z" class="cup"/><path d="M19 52h26v6H19zM15 60h34v7H15z" class="base"/>
-      <path d="M24 14h16M24 20h16M24 26h16M32 10v22" class="cells"/></svg>`;
-  }
+  const wonCount = () => BOSSES.filter((b) => saved.story.beaten[b.id]).length;
   function streak() {
     let ds = MC.todayStr();
     if (!saved.daily[ds]) ds = MC.addDays(ds, -1);
@@ -84,242 +88,250 @@
     while (saved.daily[ds]) { n++; ds = MC.addDays(ds, -1); }
     return n;
   }
+  $('#desk').style.backgroundImage = MC.pattern('#8a5f35', '#7a5029');
+  for (const id of ['daily', 'endless', 'play']) $('#' + id).style.backgroundImage = MC.pattern('#6b97c4', '#5f8ab6');
 
-  // ---------- pages and sidebar ----------
+  // ---------- screens ----------
+  const SCREENS = ['title', 'desk', 'daily', 'endless'];
   function showPage(name) {
     if (S) { stopClock(); S = null; }
+    document.body.classList.remove('training');
     clearNotifs();
     $('#vs').hidden = true;
     $('#play').hidden = true;
-    $('#shell').hidden = false;
-    $('#run').hidden = true;
-    $('#crumb').innerHTML = '';
-    for (const p of ['home', 'cup', 'infinite']) $('#' + p).hidden = p !== name;
-    document.querySelectorAll('.sidebar .nav').forEach((a) => {
-      const on = a.dataset.page === name;
-      a.classList.toggle('on', on);
-      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    });
-    if (name === 'home') renderHome();
-    if (name === 'cup') renderCup();
-    if (name === 'infinite') renderInf();
-    renderSideFoot();
-    const h = name === 'home' ? '' : '#' + name;
+    for (const p of SCREENS) $('#' + p).hidden = p !== name;
+    if (name === 'title') renderTitle();
+    if (name === 'desk') renderDesk();
+    if (name === 'daily') renderDaily();
+    if (name === 'endless') renderEndless();
+    MC.audio.music(name === 'desk' ? 'desk' : 'title');
+    const h = name === 'title' ? '' : '#' + name;
     if (location.hash !== h) history.replaceState(null, '', h || location.pathname);
     window.scrollTo(0, 0);
   }
-  const goHome = () => showPage('home');
-  document.querySelector('.sidebar').addEventListener('click', (e) => {
-    const a = e.target.closest('.nav');
-    if (!a) return;
-    e.preventDefault();
-    showPage(a.dataset.page);
-  });
-  $('#homeBtn').addEventListener('click', goHome);
-  function renderSideFoot() {
-    const st = streak();
-    const won = BOSSES.filter((b) => saved.story.beaten[b.id]).length;
-    $('#sideFoot').innerHTML = `
-      <div><span>Daily streak</span><b>${plural(st, 'day')}</b></div>
-      <div><span>World Cup</span><b>${won} of 7 beaten</b></div>
-      <div><span>Infinite</span><b>${saved.inf.solved} solved</b></div>`;
-  }
+  const goHome = () => { sfx('back'); showPage('title'); };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-go="title"]')) goHome(); });
+  const backBtn = '<button class="btn" type="button" data-go="title">Menu</button>';
 
-  // ---------- home: daily + lessons ----------
-  function renderHome() {
-    const rows = [];
-    let n = 1;
-    rows.push('<thead><tr><th class="rn"></th><th>A</th><th>B</th><th>C</th><th>D</th><th></th></tr></thead><tbody>');
-    rows.push(`<tr><td class="rn">${n++}</td><td><b>Lesson</b></td><td class="num"><b>Cells</b></td><td class="num"><b>Par</b></td><td class="num"><b>Best</b></td><td></td></tr>`);
-    for (const mod of MC.modules) {
-      rows.push(`<tr class="mod"><td class="rn">${n++}</td><td colspan="5">${esc(mod)}</td></tr>`);
-      for (const def of MC.levels.filter((l) => l.module === mod)) {
-        const best = saved.best[def.id];
-        const count = MC.buildLevel(def).targets.length;
-        rows.push(`<tr class="lv" data-id="${def.id}" tabindex="0"><td class="rn">${n++}</td>
-          <td class="lvname">${esc(def.title)}</td>
-          <td class="num">${count}</td>
-          <td class="num">${fmtTime(def.par * 1000, false)}</td>
-          <td class="num">${best ? `${fmtTime(best.time)} ${starsHtml(best.stars)}` : '<span style="color:var(--muted)">–</span>'}</td>
-          <td class="play-cell"><button class="tbtn" type="button" tabindex="-1">${best ? 'Run again' : 'Play'}</button></td></tr>`);
-      }
+  // ---------- title ----------
+  let pressed = false;
+  const SOUND = { all: 'on', sfx: 'effects only', off: 'off' };
+  function renderTitle(focusAct) {
+    const nav = $('#titleMenu'), arrow = MC.icon('arrow', '#e9acb7');
+    const item = (act, label, note = '') => `<button class="mi" type="button" data-act="${act}">${arrow}<span>${label}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+    nav.className = 'menu' + (pressed ? '' : ' press');
+    if (!pressed) nav.innerHTML = item('play', 'PLAY');
+    else {
+      const n = wonCount(), today = saved.daily[MC.todayStr()];
+      nav.innerHTML = item('story', 'STORY MODE', !saved.story.intro ? 'start here' : saved.story.champion ? 'champion' : `${n} of ${BOSSES.length} beaten`)
+        + item('daily', 'DAILY CHALLENGE', today ? `done in ${fmtTime(today.time, false)}` : 'new today')
+        + item('endless', 'ENDLESS', saved.inf.bestRun ? `best run ${saved.inf.bestRun}` : 'practice')
+        + item('sound', 'SOUND', SOUND[saved.sound]);
     }
-    rows.push('</tbody>');
-    $('#levelTable').innerHTML = rows.join('');
-    renderDaily();
+    const el = (focusAct && nav.querySelector(`[data-act="${focusAct}"]`)) || nav.firstElementChild;
+    el.focus({ preventScroll: true });
+    setOn(el);
   }
-  $('#levelTable').addEventListener('click', (e) => {
-    const tr = e.target.closest('tr.lv');
-    if (tr) openClassic(tr.dataset.id);
+  function setOn(el) { document.querySelectorAll('.mi.on').forEach((x) => x.classList.remove('on')); if (el) el.classList.add('on'); }
+  $('#titleMenu').addEventListener('mouseover', (e) => { const m = e.target.closest('.mi'); if (m && !m.classList.contains('on')) { m.focus({ preventScroll: true }); } });
+  $('#titleMenu').addEventListener('focusin', (e) => { const m = e.target.closest('.mi'); if (m && !m.classList.contains('on')) { setOn(m); sfx('move'); } });
+  $('#titleMenu').addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    sfx('pick');
+    if (act === 'play') { pressed = true; MC.audio.music('title'); renderTitle(); }
+    if (act === 'story') startStory();
+    if (act === 'daily') showPage('daily');
+    if (act === 'endless') showPage('endless');
+    if (act === 'sound') {
+      saved.sound = { all: 'sfx', sfx: 'off', off: 'all' }[saved.sound];
+      persist();
+      MC.audio.setLevel(saved.sound);
+      renderTitle('sound');
+    }
   });
-  $('#levelTable').addEventListener('keydown', (e) => {
-    const tr = e.target.closest('tr.lv');
-    if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openClassic(tr.dataset.id); }
+  // Arrow keys walk the buttons on every menu screen; Escape goes back.
+  document.addEventListener('keydown', (e) => {
+    if (S || document.querySelector('dialog[open]')) return;
+    const scr = SCREENS.map((id) => $('#' + id)).find((x) => !x.hidden);
+    if (!scr) return;
+    if (e.key === 'Escape') {
+      if (scr.id !== 'title') goHome();
+      else if (pressed) { pressed = false; sfx('back'); renderTitle(); }
+      return;
+    }
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!d) return;
+    const all = [...scr.querySelectorAll('button:not([disabled])')];
+    if (!all.length) return;
+    e.preventDefault();
+    const i = all.indexOf(document.activeElement);
+    all[i === -1 ? 0 : (i + d + all.length) % all.length].focus();
+    if (scr.id !== 'title') sfx('move');
   });
 
+  // ---------- story: your desk ----------
+  let openMail = null; // 'welcome' or a boss index
+  async function startStory() {
+    if (!saved.story.intro) {
+      SCREENS.forEach((p) => { $('#' + p).hidden = true; });
+      for (const sc of MC.story.opening) if (await playScene(sc.lines, { place: sc.scene, cta: 'Next' }) === 'skip') break;
+      saved.story.intro = true;
+      persist();
+      startTraining('basics');
+      return;
+    }
+    openMail = null;
+    showPage('desk');
+  }
+  const bossDef = (i) => MC.story.level(i, MC.todayStr());
+  function renderDesk() {
+    const st = saved.story, next = nextBoss();
+    if (openMail === null) openMail = !st.trained.basics && !st.beaten[BOSSES[0].id] ? 'welcome' : Math.min(next, BOSSES.length - 1);
+    const rivals = BOSSES.map((b, i) => `<li class="${st.beaten[b.id] ? 'won' : i === next ? 'now' : 'locked'}">${ava(b.id, i > next ? 'shade' : '')}${st.beaten[b.id] ? '<span class="stamp">BEATEN</span>' : ''}${i <= next ? esc(b.name) : '???'}</li>`).join('');
+    const row = (key, who, from, subject, tag) => `<li><button type="button" data-mail="${key}" ${String(openMail) === String(key) ? 'aria-current="true"' : ''}>${ava(who)}<div><b><span class="sub">${esc(from)}</span>${tag}</b><span class="sub">${esc(subject)}</span></div></button></li>`;
+    const rows = [];
+    for (let i = Math.min(next, BOSSES.length - 1); i >= 0; i--) {
+      const b = BOSSES[i];
+      rows.push(row(i, b.id, b.name, fillText(b.mail.subject, bossDef(i)), st.beaten[b.id] ? '<span class="tag">WON</span>' : st.read[b.id] ? '' : '<span class="tag new">NEW</span>'));
+    }
+    rows.push(row('welcome', 'cfo', 'Victor Ledger', MC.story.welcome.subject, st.trained.basics ? '<span class="tag">DONE</span>' : ''));
+    $('#desk').innerHTML = `
+      <header class="bar">${backBtn}<h1>Your desk, Silvergirl & Co.</h1>
+        <div class="right"><span>${st.champion ? 'World Cup champion' : `${wonCount()} of ${BOSSES.length} beaten`}</span><button class="tbtn" type="button" id="wipeStory">Restart story</button></div></header>
+      <div class="monitor">
+        <div class="screenbox">
+          <ol class="rivals" aria-label="The nine rounds">${rivals}</ol>
+          <div class="mailapp"><ol class="mails" aria-label="Inbox">${rows.join('')}</ol><article class="mailview" id="mailView"></article></div>
+        </div>
+        <div class="chin"><span>SILVERGIRL 386</span><i></i></div>
+      </div>`;
+    renderMail();
+  }
+  function renderMail() {
+    const st = saved.story, el = $('#mailView');
+    const body = (ls) => `<div class="m-body">${ls.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
+    if (openMail === 'welcome') {
+      const w = MC.story.welcome;
+      el.innerHTML = `<div class="m-head">${ava('cfo', 'lg')}<div><h2>${esc(w.subject)}</h2><p>From <strong>Victor Ledger</strong>, your boss</p><p>${w.time}</p></div></div>${body(w.body)}
+        <div class="steps"><button class="btn${st.trained.basics ? '' : ' primary'}" type="button" data-act="train" data-id="basics">${st.trained.basics ? 'Repeat lesson' : 'Start lesson'}<small>Your first model</small></button></div>`;
+      return;
+    }
+    const b = BOSSES[openMail], def = bossDef(openMail), won = st.beaten[b.id], rec = st.record[b.id];
+    if (!st.read[b.id]) { st.read[b.id] = true; persist(); sfx('mail'); }
+    const T = (x) => fillText(x, def), done = st.trained[b.id];
+    const cells = MC.buildLevel(def).targets.length;
+    el.innerHTML = `
+      <div class="m-head">${ava(b.id, 'lg', won ? 'hurt' : 'idle')}<div><h2>${esc(T(b.mail.subject))}</h2>
+        <p>From <strong>${esc(b.name)}</strong>, ${esc(b.facet)}</p><p>${b.mail.time}</p>
+        <p>At stake: <strong>${esc(def.company)}</strong></p></div></div>
+      ${body(b.mail.body.map(T))}
+      <div class="tip">${ava(coachFor(b.id).id)}<p><b>${coachFor(b.id).says}</b>${esc(b.mail.tip)}</p></div>
+      <div class="steps">
+        <div class="stepbox">1. Read<small>${won ? `Beaten${rec && rec.margin ? `, won by ${fmtTime(rec.margin, false)}` : ''}` : 'Done'}</small></div>
+        <button class="btn${done || won ? '' : ' primary'}" type="button" data-act="train" data-id="${b.id}">2. Train<small>${done ? 'Done. Train again?' : `Learn ${esc(b.model.toLowerCase().replace('dcf with wacc', 'the DCF'))} ${b.id === 'cfo' ? 'from your notes' : 'with Victor'}`}</small></button>
+        <button class="btn${done || won ? ' primary' : ''}" type="button" data-act="fight" data-id="${openMail}">3. ${won ? 'Rematch' : 'Fight'}<small>${cells} cells. ${esc(first(b))} needs ${fmtTime(bossTime(openMail), false)}</small></button>
+      </div>`;
+  }
+  $('#desk').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-mail]');
+    if (m) { openMail = m.dataset.mail === 'welcome' ? 'welcome' : +m.dataset.mail; sfx('pick'); const k = m.dataset.mail; renderDesk(); $(`[data-mail="${k}"]`).focus(); if (innerWidth <= 1020) $('#mailView').scrollIntoView({ block: 'start' }); return; }
+    const a = e.target.closest('[data-act]');
+    if (a) { sfx('pick'); if (a.dataset.act === 'train') startTraining(a.dataset.id); else startBoss(+a.dataset.id); return; }
+    if (e.target.closest('#wipeStory') && confirm('Restart the story from day one? Your daily and endless records are kept.')) { saved.story = newStory(); openMail = null; persist(); startStory(); }
+  });
+  function bossTime(i) { return bossDef(i).par * BOSSES[i].pace * 1000; }
+
+  // ---------- daily ----------
   let dailyShown = '';
   function renderDaily() {
     const ds = MC.todayStr();
     dailyShown = ds;
-    const def = MC.daily(ds);
-    const res = saved.daily[ds];
-    const cells = MC.buildLevel(def).targets.length;
-    const st = streak();
-    $('#dailySec').innerHTML = `
-      <div class="d-main">
-        <h2 id="dailyTitle">Today’s daily <span class="dno">#${MC.dayIndex(ds) + 1}</span></h2>
-        <p class="dsub">One puzzle a day, the same for everyone.</p>
-        <div class="dmodel">${esc(MC.KIND_NAMES[def.kind])}</div>
-        <div class="dco">${esc(def.company)}</div>
-        <div class="d-actions">
-          <button class="btn primary big" id="dailyGo" type="button">${res ? 'Run it again' : 'Play today’s run'}</button>
-          <span class="dnext">Next puzzle in <span id="dailyCountdown"></span></span>
-        </div>
-      </div>
-      <div class="d-side">
-        <dl class="dstats">
-          <div><dt>Cells</dt><dd>${cells}</dd></div>
-          <div><dt>Par</dt><dd>${fmtTime(def.par * 1000, false)}</dd></div>
-          <div><dt>Today</dt><dd>${res ? `${fmtTime(res.time)} ${starsHtml(res.stars)}` : '–'}</dd></div>
-          <div><dt>Streak</dt><dd>${plural(st, 'day')}</dd></div>
-        </dl>
-        <div class="week" aria-label="Last 7 days">${Array.from({ length: 7 }, (_, i) => {
-          const d = MC.addDays(ds, i - 6);
-          const r = saved.daily[d];
-          const [y, m, dd] = d.split('-').map(Number);
-          const wd = new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short' });
-          return `<div class="${r ? 'did' : ''}${d === ds ? ' today' : ''}" title="${esc(MC.KIND_NAMES[MC.dailyKind(d)])}${r ? ': ' + fmtTime(r.time) : ''}">
-            <span>${wd}</span><i>${r ? '★'.repeat(r.stars) : ''}</i></div>`;
-        }).join('')}</div>
-      </div>`;
-    $('#dailyGo').addEventListener('click', openDaily);
+    const def = MC.daily(ds), res = saved.daily[ds];
+    $('#daily').innerHTML = `
+      <header class="bar">${backBtn}<h1>Daily challenge</h1></header>
+      <section class="win"><div class="winbar"><span>Puzzle ${MC.dayIndex(ds) + 1}</span><span class="progress">Next in <span id="dailyCountdown"></span></span></div>
+        <div class="pad">
+          <h2 class="bigname">${esc(MC.KIND_NAMES[def.kind])}</h2>
+          <p class="lede">Today’s company is ${esc(def.company)}. Everyone gets the same sheet. Build it as fast as you can.</p>
+          <div class="row"><button class="btn primary big" id="dailyGo" type="button">${res ? 'Run it again' : 'Start the run'}</button></div>
+          <dl class="stats">
+            <div><dt>Cells</dt><dd>${MC.buildLevel(def).targets.length}</dd></div>
+            <div><dt>Par</dt><dd>${fmtTime(def.par * 1000, false)}</dd></div>
+            <div><dt>Your time</dt><dd>${res ? fmtTime(res.time, false) : '-'}</dd></div>
+            <div><dt>Streak</dt><dd>${plural(streak(), 'day')}</dd></div>
+          </dl>
+          <div class="week" aria-label="Last 7 days">${Array.from({ length: 7 }, (_, i) => {
+            const d = MC.addDays(ds, i - 6), r = saved.daily[d];
+            const [y, m, dd] = d.split('-').map(Number);
+            return `<div class="${r ? 'did' : ''}${d === ds ? ' today' : ''}" title="${esc(MC.KIND_NAMES[MC.dailyKind(d)])}">${new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short' })}<br>${r ? starsHtml(r.stars) : ''}</div>`;
+          }).join('')}</div>
+        </div></section>`;
+    $('#dailyGo').addEventListener('click', () => { sfx('pick'); openDaily(); });
+    $('#dailyGo').focus({ preventScroll: true });
     tickCountdown();
   }
   function tickCountdown() {
     const el = $('#dailyCountdown');
-    if (!el || $('#home').hidden || $('#shell').hidden) return;
-    if (MC.todayStr() !== dailyShown) { renderHome(); return; }
+    if (!el || $('#daily').hidden) return;
+    if (MC.todayStr() !== dailyShown) { renderDaily(); return; }
     const now = new Date();
-    const mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const s = Math.max(0, Math.floor((mid - now) / 1000));
+    const s = Math.max(0, Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000));
     el.textContent = `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`;
   }
   setInterval(tickCountdown, 1000);
 
-  // ---------- World Cup: fighter select ----------
-  function bossTime(i) { const def = MC.story.level(i, MC.todayStr()); return def.par * BOSSES[i].pace * 1000; }
-  function renderCup() {
-    const next = nextBoss();
-    const champ = saved.story.champion;
-    let h = `<header class="cup-head">
-        <div><h1>The Modeling World Cup</h1>
-        <p>Seven masters of finance. Each one races you 1v1 on the same model, live, and texts you the whole time. Finish your sheet before they finish theirs. New numbers every day.</p></div>
-        ${trophySvg(champ)}</header>
-      ${champ ? '<p class="champ">World champion. The masters want rematches every day with new numbers.</p>' : ''}
-      <ol class="fighters">`;
-    BOSSES.forEach((b, i) => {
-      const won = saved.story.beaten[b.id];
-      const rec = saved.story.record[b.id] || { w: 0, l: 0 };
-      const open = unlocked(i);
-      const def = MC.story.level(i, MC.todayStr());
-      const status = won ? `Beaten${rec.margin ? ` by ${fmtTime(rec.margin, false)}` : ''}` : i === next ? 'Next fight' : 'Locked';
-      h += `<li class="fighter ${open ? 'open' : 'locked'}${won ? ' won' : ''}${i === next ? ' next' : ''}" data-boss="${i}" style="--bc:${b.color}"
-          ${open ? 'tabindex="0" role="button"' : 'aria-disabled="true"'} aria-label="Round ${i + 1}: ${esc(open ? b.name : 'locked')}">
-        <div class="f-por">${ava(b.id, 'lg')}<span class="f-round">${i + 1}</span></div>
-        <div class="f-info">
-          <h3>${esc(open ? b.name : '? ? ?')}</h3>
-          <p class="f-facet">${esc(b.facet)}: ${esc(b.model)}</p>
-          ${open ? `<p class="f-quote">${esc(b.quote)}</p>` : '<p class="f-quote">Beat the previous round to reveal.</p>'}
-          <div class="f-threat" aria-label="Threat ${i + 1} of 7">${Array.from({ length: 7 }, (_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
-          <dl class="f-stats">
-            <div><dt>Today’s race</dt><dd>${open ? `${esc(def.company)}, ~${fmtTime(bossTime(i), false)}` : '–'}</dd></div>
-            <div><dt>Record</dt><dd>${rec.w}W ${rec.l}L</dd></div>
-          </dl>
-        </div>
-        <div class="f-status">${status}</div>
-      </li>`;
-    });
-    h += '</ol>';
-    $('#cup').innerHTML = h;
-  }
-  $('#cup').addEventListener('click', (e) => {
-    const li = e.target.closest('li[data-boss]');
-    if (!li) return;
-    if (unlocked(+li.dataset.boss)) startBoss(+li.dataset.boss);
-    else toast(`Beat ${BOSSES[nextBoss()].name} first.`);
-  });
-  $('#cup').addEventListener('keydown', (e) => {
-    const li = e.target.closest('li[data-boss]');
-    if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (unlocked(+li.dataset.boss)) startBoss(+li.dataset.boss); }
-  });
-
-  // ---------- Infinite ----------
+  // ---------- endless ----------
   let infRun = 0;
-  function renderInf() {
+  function renderEndless() {
     const I = saved.inf;
-    const chips = MC.KINDS.map((k) => `<button type="button" class="chip${I.kinds.includes(k) ? ' on' : ''}" data-kind="${k}" aria-pressed="${I.kinds.includes(k)}">${esc(MC.KIND_NAMES[k])}</button>`).join('');
-    $('#infinite').innerHTML = `
-      <header class="inf-head"><h1>Infinite</h1>
-        <p>Endless generated models, a new company every time. Each puzzle you clear makes the next one harder: fewer rows are pre-built for you and the timelines get longer. Keep the run alive.</p></header>
-      <div class="inf-grid">
-        <section class="inf-card">
-          <h2>Models in the mix</h2>
-          <div class="chips" id="infChips">${chips}</div>
-          <button class="btn primary big" type="button" id="infGo">Start a run</button>
-        </section>
-        <section class="inf-card">
-          <h2>Your record</h2>
-          <dl class="dstats">
-            <div><dt>Puzzles solved</dt><dd>${I.solved}</dd></div>
-            <div><dt>Longest run</dt><dd>${I.bestRun}</dd></div>
-            <div><dt>Cells built</dt><dd>${I.cells.toLocaleString('en-US')}</dd></div>
-            <div><dt>Time modelling</dt><dd>${fmtTime(I.time, false)}</dd></div>
-          </dl>
-        </section>
-      </div>
-      <h2 class="practice-h">Recent puzzles</h2>
-      ${I.recent.length ? `<table class="lvtable inf-recent"><tbody>${I.recent.map((x) => `<tr><td class="lvname">${esc(MC.KIND_NAMES[x.kind])}</td><td>${esc(x.company)}</td><td class="num">Run puzzle ${x.n}</td><td class="num">${fmtTime(x.time)} ${starsHtml(x.stars)}</td></tr>`).join('')}</tbody></table>`
-        : '<p class="practice-p">Nothing yet. Start a run.</p>'}`;
+    $('#endless').innerHTML = `
+      <header class="bar">${backBtn}<h1>Endless</h1></header>
+      <section class="win"><div class="winbar"><span>New run</span></div><div class="pad">
+        <p class="lede">A new company every time. Each sheet you clear makes the next one harder: fewer rows filled in for you, longer timelines.</p>
+        <div class="chips" role="group" aria-label="Models in the mix">${MC.KINDS.map((k) => `<button type="button" class="chip${I.kinds.includes(k) ? ' on' : ''}" data-kind="${k}" aria-pressed="${I.kinds.includes(k)}">${esc(MC.KIND_NAMES[k])}</button>`).join('')}</div>
+        <div class="row"><button class="btn primary big" type="button" id="infGo">Start a run</button></div>
+        <dl class="stats">
+          <div><dt>Solved</dt><dd>${I.solved}</dd></div><div><dt>Longest run</dt><dd>${I.bestRun}</dd></div>
+          <div><dt>Cells built</dt><dd>${I.cells.toLocaleString('en-US')}</dd></div><div><dt>Time</dt><dd>${fmtTime(I.time, false)}</dd></div>
+        </dl></div></section>
+      <section class="win"><div class="winbar"><span>Recent sheets</span></div><div class="pad">
+        ${I.recent.length ? `<table class="recent"><tbody>${I.recent.map((x) => `<tr><td>${esc(MC.KIND_NAMES[x.kind])}</td><td>${esc(x.company)}</td><td>${fmtTime(x.time, false)} ${starsHtml(x.stars)}</td></tr>`).join('')}</tbody></table>` : '<p>Nothing yet. Start a run.</p>'}
+      </div></section>`;
   }
-  $('#infinite').addEventListener('click', (e) => {
+  $('#endless').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (chip) {
       const k = chip.dataset.kind, ks = saved.inf.kinds;
       if (ks.includes(k)) { if (ks.length > 1) ks.splice(ks.indexOf(k), 1); else toast('Keep at least one model in the mix.'); }
       else ks.push(k);
-      persist();
-      renderInf();
+      persist(); sfx('move'); renderEndless();
+      $(`[data-kind="${k}"]`).focus();
       return;
     }
-    if (e.target.closest('#infGo')) { infRun = 0; nextInfinite(); }
+    if (e.target.closest('#infGo')) { sfx('pick'); infRun = 0; nextInfinite(); }
   });
   function nextInfinite() {
     const kinds = saved.inf.kinds;
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     const seed = `inf:${Date.now()}:${Math.floor(Math.random() * 1e9)}`;
     const def = MC.generate(kind, seed, { year: new Date().getFullYear(), periods: infRun >= 3 ? 6 : 4, prebuilt: Math.max(0, 0.6 - 0.1 * infRun), peers: infRun >= 4 ? 6 : 5 });
-    def.module = `Infinite, puzzle ${infRun + 1}`;
+    def.module = `Endless, sheet ${infRun + 1}`;
     openLevel(def, { mode: 'infinite', run: infRun });
-  }
-
-  function openClassic(id) {
-    const def = MC.levels.find((l) => l.id === id);
-    if (!def) return goHome();
-    openLevel(def, { mode: 'classic' });
   }
   function openDaily() {
     const ds = MC.todayStr();
     openLevel(MC.daily(ds), { mode: 'daily', date: ds });
   }
   async function startBoss(i) {
-    if (!unlocked(i)) return showPage('cup');
-    const b = BOSSES[i];
-    const ds = MC.todayStr();
-    const def = MC.story.level(i, ds);
+    if (!unlocked(i)) return showPage('desk');
+    const b = BOSSES[i], ds = MC.todayStr(), def = bossDef(i);
     if (S) { stopClock(); S = null; }
     clearNotifs();
+    openMail = i;
     history.replaceState(null, '', `#story-${i + 1}`);
-    await playScene(b.intro, { boss: b, def, cta: 'Accept the race' });
+    MC.audio.music(null);
+    await playScene(b.intro, { boss: b, def, place: b.scene, cta: 'Fight' });
     if (location.hash !== `#story-${i + 1}` || S) return; // navigated away during the scene
     openLevel(def, { mode: 'story', bossIdx: i, boss: b, date: ds });
   }
@@ -342,106 +354,123 @@
       return m;
     });
   }
-  function playScene(lines, { boss, def, sheet, values, cta = 'Continue', place, finale } = {}) {
+  // Plays [speaker, text, mood] lines over a pixel backdrop. Resolves 'skip' or 'end'.
+  function playScene(lines, { boss, def, sheet, values, place, mood = 'idle', cta = 'Next' } = {}) {
     return new Promise((resolve) => {
       const dlg = $('#sceneDlg');
-      dlg.className = 'scene' + (finale ? ' finale' : '');
-      dlg.innerHTML = `
-        <div class="sc-head"><span class="sc-place">${esc(place || (boss && boss.place) || '')}</span>
-          <button class="sc-skip" type="button" data-act="skip">Skip</button></div>
-        ${finale ? `<div class="sc-trophy">${trophySvg(true)}</div>` : ''}
-        <div class="sc-log" aria-live="polite"></div>
-        <div class="sc-foot"><span class="sc-tip">Click anywhere or press Enter</span>
-          <button class="btn primary" type="button" data-act="next">Next</button></div>`;
-      const log = dlg.querySelector('.sc-log');
-      const btn = dlg.querySelector('[data-act="next"]');
-      let i = 0, pending = null;
-      const speaker = (who) => {
-        if (who === 'y') return { side: 'you', name: 'You', id: 'you' };
-        const b = who === 'b' ? boss : BOSSES.find((x) => x.id === who);
-        return b ? { side: 'boss', name: b.name, id: b.id } : { side: 'narr' };
+      dlg.innerHTML = `<button class="tbtn sc-skip" type="button" data-act="skip">Skip</button>
+        <div class="stage"><canvas width="1024" height="576"></canvas>
+        <div class="talk"><div class="who"></div><p class="line" aria-live="polite"></p><div class="more"><button class="btn primary" type="button" data-act="next">Next</button></div></div></div>`;
+      const cx = dlg.querySelector('canvas').getContext('2d');
+      cx.imageSmoothingEnabled = false;
+      const box = dlg.querySelector('.talk'), who = dlg.querySelector('.who'), out = dlg.querySelector('.line'), btn = dlg.querySelector('[data-act="next"]');
+      const idOf = (w) => (w === 'y' ? 'you' : w === 'v' ? 'cfo' : w === 'b' ? boss.id : w === 'n' ? null : w);
+      const nameOf = (id) => (id === 'you' ? 'YOU' : first(BOSSES.find((b) => b.id === id)).toUpperCase());
+      const hasYou = lines.some((l) => l[0] === 'y');
+      let i = -1, full = '', shown = 0, speaking = null, right = null, face = mood, timer = 0, anim = 0, t = 0, how = 'end';
+      const tint = document.createElement('canvas'), tc = tint.getContext('2d');
+      const FLOOR = 408; // the dialogue box starts just above this line
+      // Sheets come in two sizes; whole-number scales keep their pixels square and their heads level.
+      const put = (id, m, side, lit, bob) => {
+        const sp = MC.sprite(id, m), k = sp.width > 110 ? 3 : 4, w = sp.width * k, h = sp.height * k;
+        tint.width = sp.width; tint.height = sp.height;
+        if (id === 'you' && m !== 'smug') { tc.translate(sp.width, 0); tc.scale(-1, 1); }
+        tc.drawImage(sp, 0, 0);
+        if (!lit) { tc.globalCompositeOperation = 'source-atop'; tc.fillStyle = 'rgba(11,10,16,.5)'; tc.fillRect(0, 0, sp.width, sp.height); }
+        cx.drawImage(tint, side === 'l' ? 40 : side === 'r' ? 984 - w : (1024 - w) / 2, FLOOR - h + (lit ? 0 : 8) + bob, w, h);
       };
-      function finishPending() {
-        if (!pending) return;
-        clearTimeout(pending.timer);
-        pending.el.classList.remove('typing');
-        pending.el.querySelector('.txt').textContent = pending.text;
-        pending = null;
+      function draw() {
+        t++;
+        cx.drawImage(MC.backdrop(place || 'office'), 0, 0, 1024, 576);
+        const talking = shown < full.length && !reduceMotion();
+        const show = (id, side) => put(id, id === speaking ? face : id === right && id !== 'you' ? mood : 'idle', side, speaking === id, id === speaking && talking && t % 4 < 2 ? 4 : 0);
+        if (hasYou) show('you', 'l');
+        if (right) show(right, hasYou ? 'r' : 'c');
       }
-      function step() {
-        if (pending) { finishPending(); return; }
-        if (i >= lines.length) { dlg.close(); return; }
-        const [who, raw] = lines[i++];
-        const text = fillText(raw, def, sheet, values);
-        const sp = speaker(who);
-        const el = document.createElement('div');
-        el.className = `ln ${sp.side}`;
-        if (sp.side === 'narr') el.innerHTML = '<p class="txt"></p>';
-        else el.innerHTML = `${ava(sp.id)}<div class="msg"><span class="nm">${esc(sp.name)}</span><span class="txt"></span></div>`;
-        log.appendChild(el);
-        const delay = sp.side === 'boss' && !reduceMotion() ? Math.min(650, 220 + text.length * 4) : 0;
-        if (delay) {
-          el.classList.add('typing');
-          el.querySelector('.txt').innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
-          pending = { el, text, timer: setTimeout(finishPending, delay) };
-        } else el.querySelector('.txt').textContent = text;
-        log.scrollTop = log.scrollHeight;
-        btn.textContent = i >= lines.length ? cta : 'Next';
+      function reveal() {
+        if (shown >= full.length) { clearInterval(timer); btn.hidden = false; return; }
+        shown++;
+        out.textContent = full.slice(0, shown);
+        if (shown % 3 === 0 && full[shown] !== ' ') sfx(speaking === 'you' || !speaking ? 'blipA' : 'blipB');
       }
-      dlg.onclick = (e) => {
-        if (e.target.closest('[data-act="skip"]')) { finishPending(); dlg.close(); return; }
-        step();
-      };
-      dlg.addEventListener('close', () => { finishPending(); resolve(); }, { once: true });
+      const finishLine = () => { shown = full.length; out.textContent = full; clearInterval(timer); btn.hidden = false; };
+      function next() {
+        if (shown < full.length) { finishLine(); return; }
+        if (++i >= lines.length) { dlg.close(); return; }
+        const [w, raw, mo] = lines[i];
+        speaking = idOf(w);
+        full = fillText(raw, def, sheet, values);
+        shown = 0;
+        if (speaking && speaking !== 'you') right = speaking;
+        face = mo || (speaking === 'you' ? 'idle' : /[A-Z]{5,}/.test(full) && mood !== 'hurt' ? 'angry' : mood);
+        box.classList.toggle('narr', !speaking);
+        who.textContent = speaking ? nameOf(speaking) : '';
+        box.style.setProperty('--wc', speaking === 'you' ? '#35587c' : (BOSSES.find((b) => b.id === speaking) || {}).color || '#35587c');
+        out.textContent = '';
+        btn.textContent = i === lines.length - 1 ? cta : 'Next';
+        clearInterval(timer);
+        if (reduceMotion()) finishLine(); else timer = setInterval(reveal, 24);
+        draw();
+      }
+      if (boss) right = boss.id;
+      dlg.onclick = (e) => { if (e.target.closest('[data-act="skip"]')) { how = 'skip'; dlg.close(); } else next(); };
+      dlg.onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('[data-act]')) { e.preventDefault(); next(); } };
+      dlg.oncancel = () => { how = 'skip'; };
+      dlg.addEventListener('close', () => { clearInterval(timer); clearInterval(anim); resolve(how); }, { once: true });
       dlg.showModal();
       btn.focus();
-      step();
+      anim = setInterval(draw, 70);
+      next();
     });
   }
 
-  // ---------- VS screen ----------
-  function showVs() {
-    return new Promise((resolve) => {
-      const b = S.ctx.boss;
-      const vs = $('#vs');
-      vs.style.setProperty('--bc', b.color);
-      vs.innerHTML = `
-        <div class="vs-inner">
-          <div class="vs-side you">${ava('you', 'xl')}<b>You</b><small>First-year analyst, no weekends</small></div>
-          <div class="vs-mid"><span class="vs-word">VS</span><div class="vs-count" id="vsCount">3</div></div>
-          <div class="vs-side boss">${ava(b.id, 'xl')}<b>${esc(b.name)}</b><small>Finishes in about ${fmtTime(S.race.total, false)}</small></div>
-        </div>
-        <p class="vs-model">${esc(S.def.title)}. First to a fully correct sheet wins.</p>`;
-      vs.hidden = false;
-      const seq = ['3', '2', '1', 'GO'];
-      let k = 0;
-      const step = () => {
-        const el = $('#vsCount');
-        if (!el || !S) { vs.hidden = true; resolve(); return; }
-        el.textContent = seq[k];
-        el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
-        if (k++ < seq.length - 1) setTimeout(step, 650);
-        else setTimeout(() => { vs.hidden = true; resolve(); }, 450);
-      };
-      step();
-    });
+  // ---------- versus and knockout ----------
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function showVs() {
+    const snap = S, b = S.ctx.boss, vs = $('#vs');
+    vs.className = 'vs';
+    vs.style.setProperty('--bc', b.color);
+    vs.innerHTML = `<div class="round">${b.id === 'cfo' ? 'FINAL ROUND' : `ROUND ${S.ctx.bossIdx + 1}`}</div>
+      <div class="vs-inner"><div class="vs-side you">${ava('you', 'xl')}<b>YOU</b></div><div class="vs-count" id="vsCount">VS</div>
+      <div class="vs-side foe">${ava(b.id, 'xl', 'smug')}<b>${esc(b.name.toUpperCase())}</b></div></div>
+      <p>First to a correct sheet ${b.id === 'cfo' ? 'runs' : 'keeps'} ${esc(S.def.company)}.</p>`;
+    vs.hidden = false;
+    await wait(1100);
+    for (const c of ['3', '2', '1', 'GO!']) {
+      if (S !== snap) break;
+      const el = $('#vsCount');
+      el.textContent = c;
+      el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
+      sfx(c === 'GO!' ? 'go' : 'count');
+      await wait(c === 'GO!' ? 450 : 600);
+    }
+    vs.hidden = true;
+  }
+  async function showKo(word, id, mood) {
+    const vs = $('#vs');
+    vs.className = 'vs ko';
+    vs.innerHTML = `<div class="vs-inner">${ava(id, 'xl hit', mood)}</div><div class="vs-count beat">${word}</div>`;
+    vs.hidden = false;
+    await wait(1500);
+    vs.hidden = true;
   }
 
-  // ---------- notifications ----------
+  // ---------- phone messages ----------
   function notify({ avatar, name, app, text, tone }) {
     const box = $('#notifs');
     const el = document.createElement('div');
     el.className = 'notif' + (tone ? ' ' + tone : '');
-    el.innerHTML = `<span class="ava">${avatar}</span><div class="n-body">
-      <div class="n-app"><span>${esc(app)}</span><time>now</time></div><b>${esc(name)}</b><p>${esc(text)}</p></div>`;
+    el.innerHTML = `${avatar}<div class="n-body"><div class="n-app"><span>${esc(app)}</span><span>now</span></div><b>${esc(name)}</b><p>${esc(text)}</p></div>`;
     box.prepend(el);
-    while (box.children.length > 3) box.lastChild.remove();
-    const gone = () => { el.classList.add('out'); setTimeout(() => el.remove(), 220); };
+    sfx('text');
+    while (box.children.length > 2) box.lastChild.remove();
+    const gone = () => { el.classList.add('out'); setTimeout(() => el.remove(), 120); };
     setTimeout(gone, 6500);
     el.addEventListener('click', gone);
   }
   function clearNotifs() { $('#notifs').innerHTML = ''; }
   const TONE = { angry: 'angry', furious: 'angry', panic: 'angry', trash: 'smug', gloat: 'smug', closing: 'smug' };
+  const FACE = { angry: 'angry', furious: 'shout', panic: 'hurt', stumble: 'hurt', trash: 'smug', gloat: 'smug', closing: 'smug', wrong: 'smug', hardcode: 'smug', error: 'smug' };
   function bossSay(kind, force) {
     const b = S && S.ctx.boss;
     const lines = b && b.lines[kind];
@@ -451,11 +480,11 @@
     if (!force && now - S.lastTaunt < gap) return;
     S.lastTaunt = now;
     const i = (S.tidx[kind] = S.tidx[kind] === undefined ? Math.floor(Math.random() * lines.length) : S.tidx[kind] + 1) % lines.length;
-    notify({ avatar: MC.avatar(b.id), name: b.name, app: b.app, text: fillText(lines[i], S.def), tone: TONE[kind] });
+    notify({ avatar: ava(b.id, '', FACE[kind] || 'idle'), name: b.name, app: b.app, text: fillText(lines[i], S.def), tone: TONE[kind] });
   }
   function cameo() {
     const c = MC.story.cameos[Math.floor(Math.random() * MC.story.cameos.length)];
-    notify({ avatar: MC.initialTile(c.letter, c.color), name: c.name, app: c.app, text: c.text });
+    notify({ avatar: MC.tile(c.letter, c.color), name: c.name, app: c.app, text: c.text });
     S.lastTaunt = performance.now();
   }
 
@@ -463,42 +492,89 @@
   let S = null;
   let td = []; // td[r][c]
 
-  function openLevel(def, ctx = { mode: 'classic' }) {
+  function openLevel(def, ctx) {
     const sheet = MC.buildLevel(def);
     clearNotifs();
     S = {
       def, sheet, ctx,
       race: ctx.boss ? buildRace(def, sheet, ctx.boss) : null,
-      mood: 'even', said: new Set(), lastTaunt: 0, tidx: {}, nextPing: 25000 + Math.random() * 15000,
+      mood: 'even', said: new Set(), lastTaunt: 0, tidx: {}, nextPing: 25000 + Math.random() * 15000, you: 0,
       user: new Map(), results: new Map(), values: new Map(),
       cur: { r: 0, c: 1 }, anchor: { r: 0, c: 1 },
       edit: null, undo: [], redo: [], clip: null,
       acc: 0, t0: 0, running: false, pen: 0,
       hints: new Set(), filled: new Set(), misses: 0,
-      splits: new Map(), done: false,
+      splits: new Map(), done: false, step: -1,
     };
-    const first = sheet.cells.get(sheet.targets[0]);
-    S.cur = { r: first.r, c: first.c };
+    const f = sheet.cells.get(sheet.targets[0]);
+    S.cur = { r: f.r, c: f.c };
     S.anchor = { ...S.cur };
-    $('#shell').hidden = true;
+    SCREENS.forEach((p) => { $('#' + p).hidden = true; });
     $('#play').hidden = false;
-    $('#run').hidden = false;
-    $('#crumb').innerHTML = ctx.boss
-      ? `World Cup / ${esc(def.module)} / <b>vs ${esc(ctx.boss.name)}</b>`
-      : `${esc(def.module)} / <b>${esc(def.title)}</b>`;
-    S.hash = ctx.mode === 'story' ? `#story-${ctx.bossIdx + 1}` : ctx.mode === 'daily' ? '#daily' : ctx.mode === 'infinite' ? '#infinite' : '#' + def.id;
+    const train = ctx.mode === 'train';
+    document.body.classList.toggle('training', train);
+    $('#coach').hidden = !train;
+    $('#pointer').hidden = true;
+    $('#winTitle').textContent = train ? 'Training sheet' : def.company;
+    S.hash = ctx.mode === 'story' ? `#story-${ctx.bossIdx + 1}` : train ? '#' + def.id : ctx.mode === 'daily' ? '#daily' : '#endless';
     history.replaceState(null, '', S.hash);
+    window.scrollTo(0, 0);
     buildGrid();
     recalc();
-    renderRaceShell();
+    renderHud();
     renderSelection();
     renderSplits();
     renderProgress();
     updateClock();
-    showIntro();
+    MC.audio.music(train ? 'desk' : 'battle');
+    if (train) coachNext();
+    else showIntro();
   }
 
-  // ---------- 1v1 race ----------
+  // ---------- heads-up display ----------
+  function renderHud() {
+    const hud = $('#hud'), { mode, boss, bossIdx } = S.ctx;
+    $('#ghost').hidden = true;
+    if (!boss) {
+      hud.className = 'hud simple';
+      hud.innerHTML = mode === 'train'
+        ? `<div class="what"><b>TRAINING</b>${esc(S.def.title)}</div><div class="pips" id="pips"></div><div class="tail"><button class="tbtn" type="button" data-hud="leave">Leave</button></div>`
+        : `<div class="what"><b>${esc(S.def.module.split(/[,#]/)[0].trim().toUpperCase())}</b>${esc(S.def.title)}</div><div class="tail"><span class="pen" id="pen"></span><span class="clock" id="clock"></span><button class="tbtn" type="button" data-hud="pause">Pause</button></div>`;
+      return;
+    }
+    hud.className = 'hud fight';
+    hud.innerHTML = `
+      <div class="corner"><div id="youAva">${ava('you', 'md')}</div><div class="meta"><div class="nm">YOU<span id="youN"></span></div><div class="hp" role="img" aria-label="Your health"><i id="youHp"></i></div></div></div>
+      <div class="mid-hud"><div class="clock" id="clock"></div><span class="lead" id="raceLead"></span><button class="tbtn" type="button" data-hud="pause">Pause</button></div>
+      <div class="corner foe"><div class="meta"><div class="nm">${esc(first(boss).toUpperCase())}<span id="bossN"></span></div><div class="hp" role="img" aria-label="${esc(boss.name)}’s health"><i id="bossHp"></i></div></div><div id="bossAva">${ava(boss.id, 'md')}</div></div>`;
+    $('#ghost').innerHTML = ava(boss.id, 'xs');
+    $('#ghost').style.setProperty('--bc', boss.color);
+    renderRace();
+  }
+  $('#hud').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-hud]')?.dataset.hud;
+    if (!a || !S || S.countdown) return;
+    sfx('pick');
+    if (a === 'leave' || S.done) leave(); else showIntro();
+  });
+  function setFace(side, id, mood) {
+    const img = $(`#${side}Ava img`);
+    if (img && img.dataset.m !== mood) { img.src = MC.spriteUrl(id, mood); img.dataset.m = mood; }
+  }
+  function smack(side, text) { // shake a fighter and float a hit label over them
+    const box = $(`#${side}Ava`), a = box && box.firstElementChild;
+    if (!a) return;
+    a.classList.remove('hit'); void a.offsetWidth; a.classList.add('hit');
+    const p = document.createElement('span');
+    p.className = 'pow' + (side === 'you' ? ' ouch' : '');
+    p.textContent = text;
+    const r = a.getBoundingClientRect();
+    p.style.cssText = `position:fixed;top:${r.bottom + 2}px;${side === 'you' ? `left:${r.left}px` : `right:${innerWidth - r.right}px`}`;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 950);
+  }
+
+  // ---------- the fight ----------
   // The boss builds the same targets row by row: a fresh formula takes a while, filling it across is quick.
   // Boss time runs on your clock plus your penalties, so hints hand them free time. They also make a mistake or two.
   function buildRace(def, sheet, boss) {
@@ -527,33 +603,33 @@
     return { total, times, cells, stumbles, done: 0 };
   }
   const youDone = () => S.sheet.targets.filter((k) => S.results.get(k)?.ok).length;
-  function renderRaceShell() {
-    const race = $('#race');
-    race.hidden = !S.race;
-    $('#ghost').hidden = true;
-    if (!S.race) return;
-    const b = S.ctx.boss;
-    race.style.setProperty('--bc', b.color);
-    race.innerHTML = `
-      <div class="lane you">${ava('you', 'sm')}<span class="ln-name">You</span><div class="track"><i id="youBar"></i></div><b id="youN"></b></div>
-      <div class="lane boss">${ava(b.id, 'sm')}<span class="ln-name">${esc(b.name.split(' ')[0])}</span><div class="track"><i id="bossBar"></i></div><b id="bossN"></b></div>
-      <div class="lead" id="raceLead"></div>`;
-    $('#ghost').innerHTML = `${ava(b.id, 'xs')}<span class="dots"><i></i><i></i><i></i></span>`;
-    $('#ghost').style.setProperty('--bc', b.color);
-    renderRace();
-  }
+  // Health is the race turned round: each cell you get right hits the boss, each cell they finish hits you.
   function renderRace() {
     if (!S || !S.race) return;
-    const R = S.race, n = R.cells.length, you = youDone();
-    $('#youBar').style.width = (100 * you) / n + '%';
-    $('#bossBar').style.width = (100 * R.done) / n + '%';
-    $('#youN').textContent = `${you}/${n}`;
-    $('#bossN').textContent = `${R.done}/${n}`;
-    const lead = you - R.done, first = S.ctx.boss.name.split(' ')[0];
+    const R = S.race, n = R.cells.length, you = youDone(), b = S.ctx.boss, lead = you - R.done;
+    const bar = (el, left) => { el.style.width = 100 * left + '%'; el.className = left < 0.25 ? 'low' : left < 0.55 ? 'mid' : ''; };
+    bar($('#youHp'), 1 - R.done / n);
+    bar($('#bossHp'), 1 - you / n);
+    $('#youN').textContent = `${you} of ${n} built`;
+    $('#bossN').textContent = `${R.done} of ${n} built`;
     const el = $('#raceLead');
-    el.textContent = lead > 0 ? `You lead by ${plural(lead, 'cell')}` : lead < 0 ? `${first} leads by ${plural(-lead, 'cell')}` : 'Dead even';
+    el.textContent = S.pen && S.penShow > performance.now() ? `+${fmtTime(S.penShow2, false)} for ${first(b)}` : lead > 0 ? `You lead by ${plural(lead, 'cell')}` : lead < 0 ? `${first(b)} leads by ${plural(-lead, 'cell')}` : 'Dead even';
     el.className = 'lead ' + (lead > 0 ? 'ahead' : lead < 0 ? 'behind' : '');
+    if (you > S.you) {
+      const k = you - S.you;
+      smack('boss', k > 1 ? `${k} HIT COMBO` : 'HIT');
+      sfx(k > 1 ? 'combo' : 'hit');
+      setFace('boss', b.id, 'hurt');
+      setTimeout(restFaces, 600);
+    } else restFaces();
+    S.you = you;
     moveGhost();
+  }
+  function restFaces() {
+    if (!S || !S.race || S.done) return;
+    const big = Math.max(4, Math.round(S.race.cells.length * 0.15)), lead = youDone() - S.race.done;
+    setFace('boss', S.ctx.boss.id, lead >= big ? 'angry' : lead <= -2 ? 'smug' : 'idle');
+    setFace('you', 'you', lead >= big ? 'smug' : lead <= -big ? 'hurt' : 'idle');
   }
   function moveGhost() {
     const R = S.race, g = $('#ghost');
@@ -588,7 +664,7 @@
     let n = 0;
     while (n < R.times.length && R.times[n] <= T) n++;
     for (const s of R.stumbles) if (!s.said && T >= s.at) { s.said = true; bossSay('stumble', true); }
-    if (n !== R.done) { R.done = n; renderRace(); raceMood(); }
+    if (n !== R.done) { const k = n - R.done; R.done = n; smack('you', `-${k}`); sfx('hurt'); renderRace(); raceMood(); }
     if (S.running && elapsed() >= S.nextPing) {
       S.nextPing = elapsed() + 35000 + Math.random() * 25000;
       if (performance.now() - S.lastTaunt > 12000) { if (Math.random() < 0.3) cameo(); else bossSay('ping', true); }
@@ -603,7 +679,6 @@
     if (!S || S.running || S.done) return;
     S.t0 = performance.now();
     S.running = true;
-    $('#clock').classList.remove('stopped');
     tick();
   }
   function stopClock() {
@@ -615,9 +690,9 @@
   }
   function tick() { updateClock(); raf = requestAnimationFrame(tick); }
   function updateClock() {
-    $('#clock').textContent = fmtTime(elapsed());
-    $('#clock').classList.toggle('stopped', !S || !S.running);
-    $('#pen').textContent = S && S.pen ? `+${fmtTime(S.pen, false)} penalty` : '';
+    const c = $('#clock'), p = $('#pen');
+    if (c) { c.textContent = fmtTime(elapsed()); c.classList.toggle('stopped', !S || !S.running); }
+    if (p) p.textContent = S && S.pen ? `+${fmtTime(S.pen, false)} penalty` : '';
     updateRace();
   }
   document.addEventListener('visibilitychange', () => {
@@ -628,40 +703,35 @@
 
   // ---------- dialogs ----------
   function showIntro() {
-    const d = S.def;
-    const dlg = $('#introDlg');
-    const b = S.ctx.boss;
+    const d = S.def, dlg = $('#introDlg'), b = S.ctx.boss;
     const stakes = b
-      ? `<div class="stakes vsline">${ava('you', 'sm')}<span>1v1 race. <b>${esc(b.name)}</b> builds this same model and finishes in about <b>${fmtTime(S.race.total, false)}</b>. Hints and filled answers hand them free time. Their cursor shows on your sheet.</span>${ava(b.id, 'sm')}</div>`
-      : S.ctx.mode === 'daily' ? '<p class="stakes">Everyone gets this same puzzle today. A new one arrives at midnight.</p>'
-      : S.ctx.mode === 'infinite' ? `<p class="stakes">Run puzzle ${S.ctx.run + 1}. Clear it and the next one gets harder.</p>` : '';
+      ? `<div class="stakes">${ava(b.id)}<p><b>${esc(b.name)}</b> needs about ${fmtTime(S.race.total, false)}. Every correct cell hits them, every cell they finish hits you. Hints and answers give them extra time.</p></div>`
+      : `<div class="stakes"><p>${S.ctx.mode === 'daily' ? 'Everyone gets this sheet today. A new one arrives at midnight.' : `Sheet ${S.ctx.run + 1} of this run. Clear it and the next one gets harder.`} Hints and answers add time.</p></div>`;
+    const going = S.acc > 0 || S.raced;
     dlg.innerHTML = `
-      <div class="dhead"${b ? ` style="background:${b.color}"` : ''}><div class="mod">${esc(d.module)}</div><h2>${esc(d.title)}</h2></div>
-      <div class="dbody">
-        <p>${esc(d.brief)}</p>
+      <div class="dhead${b ? ' hot' : ''}"><div>${esc(b ? `Round ${S.ctx.bossIdx + 1}` : d.module)}</div><h2>${esc(going ? 'Paused' : d.title)}</h2></div>
+      <div class="dbody"><p>${esc(d.brief)}</p>
         <ul class="learn">${d.learn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         ${stakes}
-        <div class="dfoot">
-          <span class="par">${S.sheet.targets.length} cells, par ${fmtTime(d.par * 1000, false)}</span>
-          <button class="btn" type="button" data-act="home">${b ? 'Forfeit' : 'Home'}</button>
-          <button class="btn primary" type="button" data-act="go">${S.acc ? 'Resume' : b ? 'Ready' : 'Start the clock'}</button>
-        </div>
-      </div>`;
+        <div class="dfoot"><span class="par">${S.sheet.targets.length} cells, par ${fmtTime(d.par * 1000, false)}</span>
+          <button class="btn" type="button" data-act="home">${b ? 'Run away' : 'Quit'}</button>
+          <button class="btn primary" type="button" data-act="go">${going ? 'Resume' : b ? 'Ready' : 'Start the clock'}</button></div></div>`;
     stopClock();
     dlg.showModal();
     dlg.querySelector('[data-act="go"]').focus();
   }
   function leave() {
     const m = S && S.ctx.mode;
-    if (m === 'story') showPage('cup'); else if (m === 'infinite') showPage('infinite'); else goHome();
+    showPage(m === 'story' || m === 'train' ? 'desk' : m === 'infinite' ? 'endless' : m === 'daily' ? 'daily' : 'title');
   }
   $('#introDlg').addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'go') { $('#introDlg').close(); }
-    if (act === 'home') { $('#introDlg').close(); leave(); }
+    if (act) sfx(act === 'go' ? 'pick' : 'back');
+    if (act === 'go') $('#introDlg').close();
+    if (act === 'home') { $('#introDlg').close('home'); leave(); }
   });
   $('#introDlg').addEventListener('close', async () => {
-    if (!S || S.done) return;
+    if (!S || S.done || $('#introDlg').returnValue === 'home') { $('#introDlg').returnValue = ''; return; }
     const snap = S;
     if (S.race && !S.raced) {
       S.raced = true;
@@ -672,16 +742,15 @@
     }
     startClock();
     $('#gridWrap').focus();
-    if (S.race && !S.greeted) { S.greeted = true; bossSay('start', true); moveGhost(); }
+    if (S.race && !S.greeted) { S.greeted = true; bossSay('start', true); }
+    if (S.race) moveGhost();
   });
-  $('#briefBtn').addEventListener('click', () => S && !S.done && !S.countdown && showIntro());
   $('#restartBtn').addEventListener('click', () => {
-    if (!S || S.countdown) return;
-    if (S.user.size && !S.done && !confirm('Restart this level? Your formulas and time will be cleared.')) return;
+    if (!S || S.countdown || S.demo) return;
+    if (S.user.size && !S.done && !confirm('Restart this sheet? Your formulas and time will be cleared.')) return;
     stopClock();
     openLevel(S.def, S.ctx);
   });
-
   function record(boss, won, margin) {
     const r = (saved.story.record[boss.id] = saved.story.record[boss.id] || { w: 0, l: 0 });
     if (won) { r.w++; if (!r.margin || margin > r.margin) r.margin = margin; } else r.l++;
@@ -691,94 +760,79 @@
     S.done = true;
     stopClock();
     $('#ghost').hidden = true;
-    const d = S.def;
-    const total = S.acc + S.pen;
-    const par = d.par * 1000;
+    const snap = S, d = S.def;
+    const total = S.acc + S.pen, par = d.par * 1000;
     let stars = total <= par ? 3 : total <= par * 1.75 ? 2 : 1;
     if (S.filled.size) stars = Math.min(stars, 2);
     const prev = saved.best[d.id];
     const pb = !prev || total < prev.time;
-    if (pb) {
-      saved.best[d.id] = { time: total, stars: Math.max(stars, prev ? prev.stars : 0), splits: Object.fromEntries(S.splits) };
-    } else if (stars > prev.stars) {
-      prev.stars = stars;
+    if (S.ctx.mode !== 'infinite') {
+      if (pb) saved.best[d.id] = { time: total, stars: Math.max(stars, prev ? prev.stars : 0), splits: Object.fromEntries(S.splits) };
+      else if (stars > prev.stars) prev.stars = stars;
     }
     const { mode, boss, bossIdx, date } = S.ctx;
-    let head = esc(d.module), title = 'Model complete', extra = '', foot = '', headStyle = '';
+    let head = '', title = '', extra = '', foot = '';
+    MC.audio.music(null);
+    sfx('win');
     if (mode === 'story') {
-      const margin = S.race.total - total;
-      const was = saved.story.beaten[boss.id];
+      const margin = S.race.total - total, was = saved.story.beaten[boss.id];
       saved.story.beaten[boss.id] = { time: was ? Math.min(was.time, total) : total, stars: Math.max(stars, was ? was.stars : 0), date };
       record(boss, true, margin);
-      const champion = bossIdx === BOSSES.length - 1 && !saved.story.champion;
-      if (bossIdx === BOSSES.length - 1) saved.story.champion = true;
+      const last = bossIdx === BOSSES.length - 1, crowned = last && !saved.story.champion;
+      if (last) saved.story.champion = true;
       persist();
       clearNotifs();
-      const snap = S;
-      await playScene(boss.win, { boss, def: d, sheet: snap.sheet, values: snap.values, cta: 'Collect your loot' });
-      if (champion) await playScene(MC.story.finale, { place: 'The final whistle. The Modeling World Cup.', cta: 'Lift the trophy', finale: true });
+      await showKo('K.O.', boss.id, 'hurt');
       if (S !== snap) return;
-      head = `World Cup, ${esc(d.module)}`;
-      title = `You beat ${esc(boss.name)}`;
-      headStyle = ` style="background:${boss.color}"`;
-      extra = `<div class="margin">${ava('you', 'sm')}<span>Won by <b>${fmtTime(margin)}</b>. ${esc(boss.name.split(' ')[0])} had ${S.race.done} of ${S.race.cells.length} cells.</span></div>
-        <p class="loot"><b>Loot:</b> ${esc(boss.loot)}</p>`;
-      const nb = BOSSES[bossIdx + 1];
-      foot = nb ? `<button class="btn primary" type="button" data-act="nextboss">Next round: ${esc(nb.name)}</button>`
-        : '<button class="btn primary" type="button" data-act="cup">Back to the World Cup</button>';
+      await playScene(boss.win, { boss, def: d, sheet: snap.sheet, values: snap.values, place: boss.scene, mood: 'hurt', cta: last ? 'Take the Cup' : 'Next' });
+      if (S === snap && crowned) { MC.audio.music('title'); await playScene(MC.story.finale, { def: d, place: 'cup', cta: 'The end' }); }
+      if (S !== snap) return;
+      head = `Round ${bossIdx + 1}`;
+      title = last ? 'You are the Modeling World Cup champion' : `${esc(d.company)} stays with Silvergirl`;
+      extra = `<div class="margin">${ava('you', '', 'smug')}<p>You beat ${esc(boss.name)} by <b>${fmtTime(margin, false)}</b>. They had ${S.race.done} of ${S.race.cells.length} cells.</p></div><p class="loot"><b>You got:</b> ${esc(boss.loot)}</p>`;
+      foot = `<button class="btn primary" type="button" data-act="office">${was || last ? 'Back to your desk' : 'Back to the office'}</button>`;
+      S.ctx.firstWin = !was && !last;
     } else if (mode === 'daily') {
       const was = saved.daily[date];
       if (!was || total < was.time) saved.daily[date] = { time: total, stars: Math.max(stars, was ? was.stars : 0), hints: S.hints.size, filled: S.filled.size, misses: S.misses };
       persist();
-      head = `Daily speedrun #${MC.dayIndex(date) + 1}`;
+      head = `Daily challenge ${MC.dayIndex(date) + 1}`;
       title = esc(MC.KIND_NAMES[d.kind]);
-      extra = `<p class="loot">Streak: <b>${plural(streak(), 'day')}</b>. Tomorrow brings a new company and new numbers.</p>`;
-      foot = '<button class="btn primary" type="button" data-act="share">Copy result</button>';
-    } else if (mode === 'infinite') {
-      const I = saved.inf;
-      if (!S.counted) {
-        S.counted = true;
-        I.solved++; I.cells += S.sheet.targets.length; I.time += total;
-        I.bestRun = Math.max(I.bestRun, S.ctx.run + 1);
-        I.recent.unshift({ kind: d.kind, company: d.company, time: total, stars, n: S.ctx.run + 1 });
-        I.recent = I.recent.slice(0, 10);
-      }
-      persist();
-      head = `Infinite, run puzzle ${S.ctx.run + 1}`;
-      title = `${esc(MC.KIND_NAMES[d.kind])} cleared`;
-      extra = `<p class="loot">Run so far: <b>${plural(S.ctx.run + 1, 'puzzle')}</b>. Longest run ever: ${I.bestRun}. The next one has fewer rows pre-built.</p>`;
-      foot = '<button class="btn" type="button" data-act="infhome">End run</button><button class="btn primary" type="button" data-act="infnext">Next puzzle</button>';
+      extra = `<p>Streak: ${plural(streak(), 'day')}. Tomorrow brings a new company.</p>`;
+      foot = '<button class="btn" type="button" data-act="leave">Back</button><button class="btn primary" type="button" data-act="share">Copy result</button>';
     } else {
+      const I = saved.inf;
+      I.solved++; I.cells += S.sheet.targets.length; I.time += total;
+      I.bestRun = Math.max(I.bestRun, S.ctx.run + 1);
+      I.recent.unshift({ kind: d.kind, company: d.company, time: total, stars, n: S.ctx.run + 1 });
+      I.recent = I.recent.slice(0, 10);
       persist();
-      const next = MC.levels[MC.levels.indexOf(d) + 1];
-      foot = next ? `<button class="btn primary" type="button" data-act="next" data-next="${next.id}">Next: ${esc(next.title)}</button>`
-        : '<button class="btn primary" type="button" data-act="home">All lessons</button>';
+      head = `Endless, sheet ${S.ctx.run + 1}`;
+      title = `${esc(MC.KIND_NAMES[d.kind])} cleared`;
+      extra = `<p>${plural(S.ctx.run + 1, 'sheet')} in a row. Your longest run is ${I.bestRun}.</p>`;
+      foot = '<button class="btn" type="button" data-act="leave">End run</button><button class="btn primary" type="button" data-act="infnext">Next sheet</button>';
     }
     const dlg = $('#doneDlg');
     dlg.innerHTML = `
-      <div class="dhead"${headStyle}><div class="mod">${head}</div><h2>${title}</h2></div>
+      <div class="dhead${boss ? ' hot' : ''}"><div>${head}</div><h2>${title}</h2></div>
       <div class="dbody">
-        <div class="result-time">${fmtTime(total)}${pb ? '<span class="pb">Personal best</span>' : ''}</div>
-        <div class="result-stars">${starsHtml(stars)}</div>
+        <div class="result-time">${fmtTime(total)}${pb && mode !== 'infinite' ? '<span class="pb">BEST</span>' : ''}${starsHtml(stars, true)}</div>
         ${extra}
         <table class="result-table">
           <tr><td>Build time</td><td>${fmtTime(S.acc)}</td></tr>
-          <tr><td>Penalties (${plural(S.hints.size, 'hint')}, ${plural(S.filled.size, 'filled answer')})</td><td>+${fmtTime(S.pen)}</td></tr>
-          <tr><td>Formulas the checker rejected</td><td>${S.misses}</td></tr>
+          <tr><td>Penalties (${plural(S.hints.size, 'hint')}, ${plural(S.filled.size, 'answer')})</td><td>+${fmtTime(S.pen)}</td></tr>
+          <tr><td>Formulas rejected</td><td>${S.misses}</td></tr>
           <tr><td>Par</td><td>${fmtTime(par, false)}</td></tr>
-          ${prev && !pb ? `<tr><td>Personal best</td><td>${fmtTime(prev.time)}</td></tr>` : ''}
+          ${prev && !pb ? `<tr><td>Your best</td><td>${fmtTime(prev.time)}</td></tr>` : ''}
         </table>
-        <div class="dfoot">
-          <button class="btn" type="button" data-act="review">Review sheet</button>
-          ${mode === 'infinite' ? '' : `<button class="btn" type="button" data-act="retry">${boss ? 'Race again' : 'Run again'}</button>`}
-          ${mode === 'classic' || mode === 'infinite' ? '' : '<button class="btn" type="button" data-act="leave">Back</button>'}
-          ${foot}
-        </div>
+        <div class="dfoot"><button class="btn" type="button" data-act="review">Review sheet</button>
+          ${mode === 'infinite' ? '' : `<button class="btn" type="button" data-act="retry">${boss ? 'Rematch' : 'Run again'}</button>`}${foot}</div>
       </div>`;
     dlg.dataset.share = mode === 'daily'
-      ? `Modelcraft Daily #${MC.dayIndex(date) + 1}: ${MC.KIND_NAMES[d.kind]}\n${fmtTime(total)} ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} (par ${fmtTime(par, false)})\n${plural(S.hints.size, 'hint')}, ${plural(S.misses, 'rejected formula')}`
+      ? `Modelcraft Daily ${MC.dayIndex(date) + 1}: ${MC.KIND_NAMES[d.kind]}\n${fmtTime(total)} ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} (par ${fmtTime(par, false)})\n${plural(S.hints.size, 'hint')}, ${plural(S.misses, 'rejected formula')}`
       : '';
     dlg.showModal();
+    dlg.querySelector('.btn.primary').focus();
   }
 
   async function bossWins() {
@@ -786,32 +840,30 @@
     stopClock();
     $('#ghost').hidden = true;
     if (S.edit) cancelEdit();
-    const snap = S;
-    const { boss } = S.ctx;
+    const snap = S, { boss } = S.ctx;
     record(boss, false);
     persist();
-    renderRace();
-    await new Promise((r) => setTimeout(r, 600));
-    if (S !== snap) return;
     clearNotifs();
-    await playScene(boss.lose, { boss, def: S.def, cta: 'Continue' });
+    MC.audio.music(null);
+    sfx('lose');
+    await showKo('YOU LOSE', 'you', 'hurt');
     if (S !== snap) return;
-    const total = S.race.cells.length;
-    const ok = youDone();
+    await playScene(boss.lose, { boss, def: S.def, place: boss.scene, mood: 'smug' });
+    if (S !== snap) return;
     const dlg = $('#doneDlg');
     dlg.innerHTML = `
-      <div class="dhead lose"><div class="mod">World Cup, ${esc(S.def.module)}</div><h2>${esc(boss.name)} finished first</h2></div>
+      <div class="dhead lose"><div>Round ${S.ctx.bossIdx + 1}</div><h2>${esc(boss.name)} finished first</h2></div>
       <div class="dbody">
-        <div class="margin lost">${ava(boss.id, 'sm')}<span>You had <b>${ok} of ${total}</b> cells when ${esc(boss.name.split(' ')[0])} finished at ${fmtTime(S.race.total, false)}.</span></div>
-        <p>Hints and filled answers give the boss free time, so a clean run is a fast run. The numbers stay the same until midnight, so a rematch is fair.</p>
-        <div class="dfoot">
-          <button class="btn" type="button" data-act="review">Review sheet</button>
-          <button class="btn" type="button" data-act="cup">Back to the World Cup</button>
-          <button class="btn primary" type="button" data-act="retry">Rematch</button>
-        </div>
+        <div class="margin lost">${ava(coachFor(boss.id).id, '', 'angry')}<p>You had <b>${youDone()} of ${S.race.cells.length}</b> cells. ${boss.id === 'cfo' ? 'He’s still the boss. For now.' : `${esc(S.def.company)} hasn’t signed with them yet. Get back in there.`}</p></div>
+        <p>The numbers are the same until midnight, so use what you learned. Fill right and Fill down land several hits at once. Hints and answers give your rival extra time.</p>
+        <div class="dfoot"><button class="btn" type="button" data-act="review">Review sheet</button>
+          <button class="btn" type="button" data-act="train">Train again</button>
+          <button class="btn" type="button" data-act="leave">Your desk</button>
+          <button class="btn primary" type="button" data-act="retry">Rematch</button></div>
       </div>`;
     dlg.dataset.share = '';
     dlg.showModal();
+    dlg.querySelector('.btn.primary').focus();
   }
 
   $('#doneDlg').addEventListener('click', async (e) => {
@@ -825,23 +877,139 @@
       catch (err) { prompt('Copy your result:', text); }
       return;
     }
+    sfx('pick');
     dlg.close();
     if (act === 'retry') openLevel(S.def, S.ctx);
-    if (act === 'next') openClassic(btn.dataset.next);
-    if (act === 'nextboss') startBoss(S.ctx.bossIdx + 1);
+    if (act === 'train') startTraining(S.ctx.boss ? S.ctx.boss.id : S.ctx.id);
+    if (act === 'fight') startBoss(BOSSES.findIndex((b) => b.id === S.ctx.id));
     if (act === 'infnext') { infRun = S.ctx.run + 1; nextInfinite(); }
-    if (act === 'infhome') showPage('infinite');
-    if (act === 'cup') showPage('cup');
+    if (act === 'office') {
+      const { boss, firstWin } = S.ctx, def = S.def;
+      openMail = null;
+      if (firstWin) { MC.audio.music('desk'); await playScene(boss.after, { def, place: BOSSES.indexOf(boss) % 2 ? 'officeNight' : 'office', cta: 'Check your mail' }); }
+      showPage('desk');
+    }
+    if (act === 'firstmail') {
+      await playScene(MC.story.trained, { place: 'office', cta: 'Check your mail' });
+      openMail = 0;
+      showPage('desk');
+    }
     if (act === 'leave') leave();
-    if (act === 'home') goHome();
     if (act === 'review') $('#gridWrap').focus();
   });
+
+  // ---------- training ----------
+  function startTraining(id) {
+    if (S) { stopClock(); S = null; }
+    openMail = id === 'basics' ? 'welcome' : BOSSES.findIndex((b) => b.id === id);
+    openLevel(MC.training.lesson(id), { mode: 'train', id });
+  }
+  const stepOf = () => S.def.steps[S.step];
+  const isOk = (k) => !!S.results.get(k)?.ok;
+  const openCells = () => MC.training.stepCells(S.sheet, stepOf().do).filter((k) => !isOk(k));
+  function coachNext() {
+    const steps = S.def.steps;
+    do S.step++; while (S.step < steps.length && steps[S.step].do && !openCells().length);
+    S.stuck = null; S.praised = false;
+    $('#pips').innerHTML = steps.map((_, i) => `<i class="${i < S.step ? 'done' : i === S.step ? 'now' : ''}"></i>`).join('');
+    if (S.step >= steps.length) { trainDone(); return; }
+    const k = openCells()[0];
+    if (k) { const c = S.sheet.cells.get(k); S.cur = { r: c.r, c: c.c }; S.anchor = { ...S.cur }; renderSelection(); }
+    renderCoach(true);
+    if (k) $('#gridWrap').focus(); else $('#coach [data-act="next"]').focus();
+  }
+  const codeText = (t) => esc(MC.training.stepText(S.sheet, t)).replace(/`([^`]+)`/g, '<code>$1</code>');
+  function renderCoach(fresh) {
+    const st = stepOf(), el = $('#coach'), bad = S.stuck, who = coachFor(S.ctx.id);
+    el.innerHTML = `<div class="c-top">${ava(who.id, 'lg', bad ? (who.id === 'you' ? 'hurt' : 'angry') : S.praised ? 'smug' : 'idle')}<div><b>${who.name}</b>Step ${S.step + 1} of ${S.def.steps.length}</div></div>
+      <p class="c-say">${codeText(st.say)}</p>
+      ${bad ? `<div class="c-err"><b>${esc(bad.title)}</b>${esc(bad.issues[0] || 'Try that one again.')}</div>` : ''}
+      <div class="c-foot">${st.do ? '<button class="btn" type="button" data-act="show">Show me</button>' : '<button class="btn primary" type="button" data-act="next">Next</button>'}</div>`;
+    coachMarks();
+    if (!fresh || reduceMotion()) return;
+    // Nod along while the line is new.
+    const snap = S, at = S.step, img = el.querySelector('.ava img');
+    let n = 0;
+    const iv = setInterval(() => {
+      if (S !== snap || S.step !== at || S.stuck || !img.isConnected || n > Math.min(26, st.say.length / 6)) { clearInterval(iv); if (img.isConnected) img.style.transform = ''; return; }
+      img.style.transform = n++ % 2 ? 'translateY(3px)' : '';
+      if (n % 2) sfx('blipA');
+    }, 90);
+  }
+  // Point at the next cell to build and outline the cells its formula needs.
+  function coachMarks() {
+    document.querySelectorAll('.coach-ref').forEach((x) => x.classList.remove('coach-ref'));
+    const p = $('#pointer'), k = stepOf() && stepOf().do && openCells()[0];
+    p.hidden = !k;
+    if (!k) return;
+    const c = S.sheet.cells.get(k), el = td[c.r][c.c];
+    p.innerHTML = MC.icon('arrow', '#c9352c');
+    p.style.top = el.offsetTop + 1 + 'px';
+    p.style.left = el.offsetLeft - 28 + 'px';
+    for (const rg of MC.scanRefs(c.sol)) for (let r = rg.r1; r <= rg.r2; r++) for (let cc = rg.c1; cc <= rg.c2; cc++) if (td[r] && td[r][cc]) td[r][cc].classList.add('coach-ref');
+  }
+  function coachCheck(bad) {
+    if (S.done || !stepOf()) return;
+    if (stepOf().do && !openCells().length) {
+      S.stuck = null; S.praised = true;
+      renderCoach();
+      const snap = S, at = S.step;
+      setTimeout(() => { if (S === snap && S.step === at && !S.edit && !openCells().length) coachNext(); else if (S === snap && S.step === at) S.praised = false; }, 600);
+      return;
+    }
+    S.stuck = bad;
+    renderCoach();
+  }
+  async function showMe() {
+    const snap = S, keys = openCells();
+    if (!keys.length || S.demo) return;
+    if (S.edit) cancelEdit();
+    const c = S.sheet.cells.get(keys[0]);
+    select(c.r, c.c);
+    beginEdit('');
+    S.demo = true;
+    editor.readOnly = true;
+    for (let i = 1; i <= c.sol.length && S === snap; i++) { editor.value = fx.value = c.sol.slice(0, i); highlightRefs(editor.value); if (i % 2) sfx('blipA'); await wait(reduceMotion() ? 0 : 55); }
+    await wait(450);
+    editor.readOnly = false;
+    if (S !== snap) return;
+    S.demo = false;
+    S.edit = null;
+    endEdit();
+    applyChanges(keys.map((k) => ({ key: k, text: S.sheet.cells.get(k).sol })));
+  }
+  $('#coach').addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!S || !act || S.demo) return;
+    if (act === 'next') { sfx('pick'); coachNext(); }
+    if (act === 'show') showMe();
+  });
+  function trainDone() {
+    const { id } = S.ctx, b = BOSSES.find((x) => x.id === id);
+    const fresh = !saved.story.trained[id];
+    S.done = true;
+    stopClock();
+    $('#pointer').hidden = true;
+    $('#coach').hidden = true;
+    saved.story.trained[id] = true;
+    saved.story.intro = true;
+    persist();
+    sfx('win');
+    const dlg = $('#doneDlg');
+    dlg.innerHTML = `<div class="dhead hot"><div>Training</div><h2>${esc(S.def.title)}: learned</h2></div>
+      <div class="dbody"><div class="stakes">${ava(coachFor(id).id, 'md', id === 'cfo' ? 'smug' : 'idle')}<p>${b ? `You’re ready for ${esc(b.name)}. Remember these.` : 'Remember these. I won’t say them twice.'}</p></div>
+        <ul class="learn">${S.def.learn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        <div class="dfoot"><button class="btn" type="button" data-act="train">Train again</button>${b ? `<button class="btn" type="button" data-act="leave">Your desk</button><button class="btn primary" type="button" data-act="fight">Fight ${esc(first(b))}</button>` : `<button class="btn primary" type="button" data-act="${fresh ? 'firstmail' : 'leave'}">Continue</button>`}</div></div>`;
+    dlg.dataset.share = '';
+    dlg.showModal();
+    dlg.querySelector('.btn.primary').focus();
+  }
 
   // ---------- grid ----------
   function buildGrid() {
     const { sheet } = S;
     const ncols = sheet.ncols;
-    const colW = (c) => (c === 0 ? (S.def.colKeys ? 170 : 250) : S.def.colKeys ? 96 : 92);
+    const colW = (c) => (c === 0 ? (!S.def.colKeys ? 310 : ncols > 9 ? 210 : 270) : S.def.colKeys ? 98 : 102);
     let h = '<colgroup><col style="width:38px">';
     for (let c = 0; c < ncols; c++) h += `<col style="width:${colW(c)}px">`;
     h += '</colgroup><thead><tr><th class="rh"></th>';
@@ -918,12 +1086,12 @@
     $('#nameBox').textContent = multi ? `${MC.addr(r1, c1)}:${MC.addr(r2, c2)}` : MC.addr(S.cur.r, S.cur.c);
     scrollIntoView(curEl);
     if (!S.edit) syncFx();
-    renderInspector();
+    if (S.ctx.mode !== 'train') renderInspector();
   }
   function scrollIntoView(el) {
     const wrap = $('#gridWrap');
     const top = el.offsetTop, left = el.offsetLeft;
-    const headH = 22, gutterW = 38;
+    const headH = 24, gutterW = 38;
     if (top - headH < wrap.scrollTop) wrap.scrollTop = top - headH;
     else if (top + el.offsetHeight > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = top + el.offsetHeight - wrap.clientHeight;
     if (left - gutterW < wrap.scrollLeft) wrap.scrollLeft = left - gutterW;
@@ -977,21 +1145,21 @@
     if (cell.kind === 'target') {
       const res = S.results.get(cell.key);
       if (!res || res.status === 'empty') {
-        h += `<div class="verdict idle"><strong>Waiting for a formula</strong>Type = and click the cells that drive this line.</div>`;
+        h += `<div class="verdict idle"><strong>Needs a formula</strong>Type = and click the cells that drive this line.</div>`;
       } else if (res.ok) {
         h += `<div class="verdict ok"><strong>${S.filled.has(cell.key) ? 'Filled from the answer key' : 'Correct'}</strong>Holds up when the assumptions change. Value ${esc(fmtVal(v, cell.fmt))}.</div>`;
       } else {
         const showVals = typeof res.expected === 'number';
         h += `<div class="verdict bad"><strong>${esc(res.title)}</strong><ul>${res.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-          ${showVals ? `<div class="vals">Your cell: ${esc(fmtVal(res.got, cell.fmt) || 'blank')} · Expected: ${esc(fmtVal(res.expected, cell.fmt))}</div>` : ''}</div>`;
+          ${showVals ? `<div class="vals">Yours: ${esc(fmtVal(res.got, cell.fmt) || 'blank')}<br>Expected: ${esc(fmtVal(res.expected, cell.fmt))}</div>` : ''}</div>`;
       }
       const hint = meta && meta.hint;
       const hintShown = S.hints.has(cell.r);
       if (hint && hintShown) h += `<div class="hint">${esc(hint)}</div>`;
       if (!S.done && !(res && res.ok)) {
         h += '<div class="actions">';
-        if (hint && !hintShown) h += `<button class="tbtn" type="button" data-act="hint">Show hint <small>+0:30</small></button>`;
-        h += `<button class="tbtn" type="button" data-act="fill">Fill answer <small>+1:30</small></button></div>`;
+        if (hint && !hintShown) h += `<button class="tbtn" type="button" data-act="hint">Hint <small>+0:30</small></button>`;
+        h += `<button class="tbtn" type="button" data-act="fill">Answer <small>+1:30</small></button></div>`;
       }
     } else if (cell.kind !== 'text') {
       h += `<p class="kind">Value ${esc(fmtVal(v, cell.fmt))}</p>`;
@@ -1004,17 +1172,23 @@
     if (!act || !cell || cell.kind !== 'target' || S.done) return;
     if (act === 'hint' && !S.hints.has(cell.r)) {
       S.hints.add(cell.r);
-      S.pen += HINT_PENALTY;
+      penalise(HINT_PENALTY);
       updateClock();
       renderInspector();
       bossSay('hint');
     }
     if (act === 'fill') {
-      if (!S.filled.has(cell.key)) { S.filled.add(cell.key); S.pen += FILL_PENALTY; updateClock(); bossSay('fill'); S.lastTaunt = performance.now(); }
+      if (!S.filled.has(cell.key)) { S.filled.add(cell.key); penalise(FILL_PENALTY); updateClock(); bossSay('fill'); S.lastTaunt = performance.now(); }
       applyChanges([{ key: cell.key, text: cell.sol }]);
     }
     $('#gridWrap').focus();
   });
+
+  function penalise(ms) {
+    S.pen += ms;
+    S.penShow = performance.now() + 2600; S.penShow2 = ms;
+    if (S.race) { renderRace(); setTimeout(renderRace, 2700); }
+  }
 
   // ---------- splits ----------
   function renderSplits() {
@@ -1051,7 +1225,7 @@
   function renderProgress() {
     const total = S.sheet.targets.length;
     const ok = S.sheet.targets.filter((k) => S.results.get(k)?.ok).length;
-    $('#progress').innerHTML = `<b>${ok}</b> of ${total} cells correct`;
+    $('#progress').textContent = `${ok} of ${total} cells correct`;
   }
 
   // ---------- changes, undo, grading ----------
@@ -1075,14 +1249,16 @@
   function afterChange(keys) {
     const t = elapsed();
     const flash = [];
-    let badStatus = null;
+    let badStatus = null, bad = null;
     for (const k of keys) {
       const res = MC.gradeCell(S.sheet, k, S.user.get(k));
       const prev = S.results.get(k);
       S.results.set(k, res);
-      if (!res.ok && res.status !== 'empty') { S.misses++; badStatus = res.status; }
+      if (!res.ok && res.status !== 'empty') { S.misses++; badStatus = res.status; bad = res; }
       if (res.ok && !(prev && prev.ok)) { const cell = S.sheet.cells.get(k); flash.push(td[cell.r][cell.c]); }
     }
+    if (badStatus) sfx('wrong');
+    else if (flash.length && !S.race) sfx('good');
     if (S.race && !S.done) {
       if (badStatus) bossSay({ hardcode: 'hardcode', fragile: 'hardcode', error: 'error' }[badStatus] || 'wrong');
       renderRace();
@@ -1100,7 +1276,8 @@
     renderSelection();
     renderSplits();
     renderProgress();
-    if (!S.done && S.sheet.targets.every((k) => S.results.get(k)?.ok)) setTimeout(finish, 350);
+    if (S.ctx.mode === 'train') coachCheck(bad);
+    else if (!S.done && S.sheet.targets.every((k) => S.results.get(k)?.ok)) { const snap = S; setTimeout(() => S === snap && !S.done && finish(), 350); }
   }
   function undoRedo(fromStack, toStack, field) {
     const batch = fromStack.pop();
@@ -1117,7 +1294,7 @@
   const fx = $('#fx');
   function beginEdit(text, src = 'cell') {
     const cell = curCell();
-    if (S.done || S.countdown) return;
+    if (S.done || S.countdown || S.demo) return;
     if (!cell || cell.kind !== 'target') { lockedNotice(cell); return; }
     if (!S.running && !$('#introDlg').open) startClock();
     S.anchor = { ...S.cur };
@@ -1272,7 +1449,7 @@
   const grid = $('#grid');
   grid.addEventListener('mousedown', (e) => {
     const el = e.target.closest('td');
-    if (!el || !S) return;
+    if (!el || !S || S.demo) return;
     const r = +el.dataset.r, c = +el.dataset.c;
     if (S.edit) {
       if (S.edit.r === r && S.edit.c === c) return;
@@ -1377,7 +1554,7 @@
 
   // ---------- keyboard ----------
   document.addEventListener('keydown', (e) => {
-    if (!S || S.countdown || $('#play').hidden || document.querySelector('dialog[open]')) return;
+    if (!S || S.countdown || S.demo || $('#play').hidden || document.querySelector('dialog[open]')) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
 
@@ -1390,7 +1567,7 @@
       return;
     }
     if (e.target === fx || (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' '))) return;
-    if (e.target.closest && e.target.closest('.side') && !mod) return;
+    if (e.target.closest && (e.target.closest('.side') || e.target.closest('.hud')) && !mod) return;
 
     const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (moves[k]) {
@@ -1437,19 +1614,21 @@
 
   function route() {
     const h = location.hash.slice(1);
-    const m = /^story-(\d)$/.exec(h);
-    if (h === 'cup' || h === 'infinite') showPage(h);
-    else if (h === 'daily') openDaily();
-    else if (m && +m[1] >= 1 && +m[1] <= BOSSES.length && unlocked(+m[1] - 1)) { showPage('cup'); startBoss(+m[1] - 1); }
-    else if (h && MC.levels.some((l) => l.id === h)) openClassic(h);
-    else goHome();
+    const boss = /^story-([1-9])$/.exec(h), train = /^train-(\w+)$/.exec(h);
+    if (h) pressed = true;
+    if (['daily', 'endless'].includes(h)) showPage(h);
+    else if (boss && saved.story.intro && unlocked(+boss[1] - 1)) { showPage('desk'); startBoss(+boss[1] - 1); }
+    else if (train && train[1] === 'basics') startTraining('basics');
+    else if (train && BOSSES.some((b, i) => b.id === train[1] && unlocked(i))) startTraining(train[1]);
+    else if ((h === 'desk' || boss || train) && saved.story.intro) showPage('desk');
+    else showPage('title');
   }
   window.addEventListener('hashchange', () => {
     if (S && S.hash === location.hash) return;
-    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close('home'));
     route();
   });
 
   // ---------- boot ----------
-  route();
+  MC.loadCast().then(route);
 })();

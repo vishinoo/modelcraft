@@ -4,64 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Modelcraft</title>
-  <meta name="description" content="A hands-on financial modeling trainer. Build three-statement models, DCFs, LBOs and comps against the clock.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%2313233f%22/%3E%3Cpath d=%22M8 12h16M8 20h16%22 stroke=%22%23ffc83d%22 stroke-width=%224%22/%3E%3C/svg%3E">
+  <meta name="description" content="A pixel-art game about financial modeling. Learn each model from your boss, then race nine finance masters to build it first.">
+  <link rel="preload" href="assets/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/vt323.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 shape-rendering=%22crispEdges%22%3E%3Cpath fill=%22%230b0a10%22 d=%22M0 0h16v16H0z%22/%3E%3Cpath fill=%22%23c9352c%22 d=%22M2 2h3v12H2zM11 2h3v12h-3zM5 4h2v3H5zM9 4h2v3H9zM7 6h2v3H7z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <button class="brand" id="homeBtn" type="button" aria-label="Modelcraft home">Modelcraft</button>
-    <div class="crumb" id="crumb"></div>
-    <div class="run" id="run" hidden>
-      <span class="pen" id="pen" title="Time penalties from hints and filled answers"></span>
-      <span class="clock" id="clock" aria-live="off">0:00.0</span>
-    </div>
-  </header>
+  <main id="title" class="screen title" hidden>
+    <h1 class="logo"><img src="assets/logo.png" width="1340" height="766" alt="Modelcraft"></h1>
+    <nav class="menu" id="titleMenu" aria-label="Main menu"></nav>
+  </main>
 
-  <div class="shell" id="shell">
-    <nav class="sidebar" aria-label="Modes">
-      <a class="nav" href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M10 4v16"/></svg><span><b>Home</b><small>Today’s daily and lessons</small></span></a>
-      <a class="nav" href="#cup" data-page="cup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M10 14h4v3h-4zM8 20h8"/></svg><span><b>World Cup</b><small>Timed 1v1 boss races</small></span></a>
-      <a class="nav" href="#infinite" data-page="infinite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 7.5-7 11-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-7.5-7-11-7z"/></svg><span><b>Infinite</b><small>Endless practice</small></span></a>
-      <div class="side-foot" id="sideFoot"></div>
-    </nav>
-
-    <main id="home" class="page">
-      <section class="hero">
-        <h1>Build the model.<br>Beat the clock.</h1>
-        <p>Every level is a live spreadsheet. Fill the yellow cells with real formulas, and the checker stress-tests them against shifted assumptions, so a hardcoded number or the wrong year can’t sneak through.</p>
-        <span class="legend"><i class="sw sw-in"></i>Input <i class="sw sw-fx"></i>Formula <i class="sw sw-tg"></i>Yours to fill</span>
-      </section>
-      <section class="daily" id="dailySec" aria-labelledby="dailyTitle"></section>
-      <h2 class="practice-h">Lessons</h2>
-      <p class="practice-p">Fixed numbers, unlimited retries. Learn each model here, then take it to the World Cup.</p>
-      <section class="levels" aria-label="Lessons">
-        <table class="lvtable" id="levelTable"></table>
-      </section>
-      <section class="howto">
-        <h2>Keyboard</h2>
-        <dl class="keys">
-          <div><dt>=</dt><dd>Start a formula, then click cells to point at them</dd></div>
-          <div><dt>F4</dt><dd>Cycle $ anchors on the reference at the cursor</dd></div>
-          <div><dt>Ctrl R / Ctrl D</dt><dd>Fill right / fill down across a selection</dd></div>
-          <div><dt>Ctrl C / Ctrl V</dt><dd>Copy and paste. References shift like in Excel</dd></div>
-          <div><dt>F2</dt><dd>Edit the selected cell</dd></div>
-          <div><dt>Ctrl Z / Ctrl Y</dt><dd>Undo / redo</dd></div>
-        </dl>
-      </section>
-    </main>
-
-    <main id="cup" class="page cup" hidden></main>
-    <main id="infinite" class="page inf" hidden></main>
-  </div>
+  <main id="desk" class="screen desk" hidden></main>
+  <main id="daily" class="screen card-screen" hidden></main>
+  <main id="endless" class="screen card-screen" hidden></main>
 
   <main id="play" class="play" hidden>
+    <header class="hud" id="hud"></header>
     <div class="workarea">
-      <section class="sheetcol">
-        <div class="race" id="race" hidden></div>
+      <section class="win sheetcol">
+        <div class="winbar"><span id="winTitle"></span><span class="progress" id="progress"></span></div>
         <div class="fxbar">
           <span class="namebox" id="nameBox">A1</span>
           <label class="fxlabel" for="fx">fx</label>
@@ -73,21 +36,23 @@
           <button class="tbtn" id="fillD" type="button" title="Ctrl D">Fill down</button>
           <button class="tbtn" id="undoBtn" type="button" title="Ctrl Z">Undo</button>
           <button class="tbtn" id="redoBtn" type="button" title="Ctrl Y">Redo</button>
-          <span class="tsep"></span>
-          <button class="tbtn" id="briefBtn" type="button">Brief</button>
           <button class="tbtn" id="restartBtn" type="button">Restart</button>
-          <span class="progress" id="progress"></span>
         </div>
         <div class="gridwrap" id="gridWrap" tabindex="0" aria-label="Spreadsheet">
           <div class="ghost" id="ghost" hidden></div>
+          <div class="pointer" id="pointer" hidden></div>
           <table class="grid" id="grid"></table>
           <input id="cellEditor" class="cell-editor" spellcheck="false" autocomplete="off" hidden aria-label="Cell editor">
         </div>
       </section>
       <aside class="side">
-        <section class="inspector" id="inspector" aria-live="polite"></section>
-        <section class="splits">
-          <h2>Splits</h2>
+        <section class="coach" id="coach" hidden></section>
+        <section class="win inspector-win" id="inspectorWin">
+          <div class="winbar"><span>Cell</span></div>
+          <div class="inspector" id="inspector" aria-live="polite"></div>
+        </section>
+        <section class="win splits" id="splitsWin">
+          <div class="winbar"><span>Rows</span></div>
           <ol id="splits"></ol>
         </section>
       </aside>
@@ -103,9 +68,10 @@
 
   <script src="engine.js"></script>
   <script src="model.js"></script>
-  <script src="levels.js"></script>
   <script src="gen.js"></script>
-  <script src="avatars.js"></script>
+  <script src="pixel.js"></script>
+  <script src="audio.js"></script>
+  <script src="training.js"></script>
   <script src="story.js"></script>
   <script src="app.js"></script>
 </body>

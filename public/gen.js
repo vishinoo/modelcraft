@@ -501,7 +501,7 @@
 
   GEN.three = (r, o) => {
     const sector = r.pick(SECTORS);
-    const name = company(r, sector);
+    const name = o.company || company(r, sector);
     const Y = o.year || 2026;
     const divs = r.chance(0.6);
     const g = [r.step(0.04, 0.1, 0.005), r.step(0.03, 0.09, 0.005), r.step(0.03, 0.08, 0.005)];
@@ -584,6 +584,131 @@
     };
   };
 
+  GEN.fx = (r) => {
+    const sector = r.pick(SECTORS);
+    const name = company(r, sector);
+    // [label, quoted as foreign currency per dollar?, low, high, rounding]
+    const OTHERS = [['Japan (JPY)', 1, 135, 158, 0.1], ['Singapore (SGD)', 1, 1.29, 1.38, 0.01], ['UK (GBP)', 0, 1.21, 1.35, 0.01],
+      ['Eurozone (EUR)', 0, 1.03, 1.17, 0.01], ['Australia (AUD)', 0, 0.62, 0.72, 0.01]];
+    const units = [['Hong Kong (HKD)', 1, 7.75, 7.85, 0.01], ...r.shuffle(OTHERS).slice(0, 3)];
+    const q0 = [], q1 = [], r0 = [], r1 = [], c1 = [];
+    for (const [, per, lo, hi, st] of units) {
+      const a = r.step(lo, hi, st), b = r.step(lo, hi, st), local = (usd) => { const x = per ? usd * a : usd / a; return rnd(x, x > 2000 ? 10 : 1); };
+      const size = r.float(40, 220), grow = r.float(0.97, 1.14), rev = local(size * grow);
+      q0.push(a); q1.push(b); r0.push(local(size)); r1.push(rev); c1.push(rnd(rev * r.float(0.7, 0.88), rev > 2000 ? 10 : 1));
+    }
+    const f4 = (s) => rep(4, s);
+    const flip = 'If the flag is 1, the quote is foreign currency per dollar, so use 1 ÷ rate. If it is 0, the rate is already in dollars: use it as it is. IF does both.';
+    return {
+      def: {
+        company: name, sector: sector.name,
+        module: 'International finance',
+        title: `${name}: currency consolidation`,
+        brief: `${name} sells in four currencies and reports in US dollars. Turn every exchange rate the same way round, translate the results, ` +
+          'and split the growth into what the business did and what the currencies did.',
+        learn: [
+          'Some rates are quoted as foreign currency per dollar (HKD, JPY, SGD): divide by them. Others are dollars per unit (GBP, EUR, AUD): multiply.',
+          'Constant-currency revenue uses this year’s sales at last year’s rates.',
+          'Currency effect = reported growth − constant-currency growth.',
+          'A hedge covers part of the exposure. You keep the loss on the rest.',
+        ],
+        rows: [
+          { cols: units.map((u) => u[0]) },
+          { sec: 'Exchange rates, as quoted' },
+          { k: 'q0', l: 'Last year’s rate', f: 'r2', v: q0 },
+          { k: 'q1', l: 'This year’s rate', f: 'r2', v: q1 },
+          { k: 'per', l: 'Foreign per dollar? (1 yes, 0 no)', f: 'n', fixed: true, v: units.map((u) => u[1]) },
+          { sec: 'Local results (millions)' },
+          { k: 'r0', l: 'Local revenue, last year', f: 'n', v: r0 },
+          { k: 'r1', l: 'Local revenue, this year', f: 'n', v: r1 },
+          { k: 'c1', l: 'Local costs, this year', f: 'n', v: c1 },
+          { sec: 'Every rate in dollars per unit' },
+          { k: 'u0', l: 'Dollars per unit, last year', f: 'r4', v: f4('?IF({per}=1,1/{q0},{q0})'), hint: flip },
+          { k: 'u1', l: 'Dollars per unit, this year', f: 'r4', v: f4('?IF({per}=1,1/{q1},{q1})'), hint: flip },
+          { sec: 'In US dollars ($ millions)' },
+          { k: 'd0', l: 'Revenue last year', opt: true, v: f4('?{r0}*{u0}'), hint: 'Last year’s local revenue × last year’s dollars per unit.' },
+          { k: 'd1', l: 'Revenue this year', b: true, v: f4('?{r1}*{u1}'), hint: 'This year’s local revenue × this year’s dollars per unit.' },
+          { k: 'dc', l: 'Costs this year', opt: true, v: f4('?{c1}*{u1}'), hint: 'This year’s local costs × this year’s dollars per unit.' },
+          { k: 'dp', l: 'Operating profit', b: true, v: f4('?{d1}-{dc}'), hint: 'Revenue this year − costs this year, both in dollars.' },
+          { sec: 'What the currencies did' },
+          { k: 'cc', l: 'Revenue at last year’s rates', v: f4('?{r1}*{u0}'), hint: 'This year’s local revenue × last year’s dollars per unit.' },
+          { k: 'fx', l: 'Currency gain / (loss)', v: f4('?{d1}-{cc}'), hint: 'Revenue this year − revenue at last year’s rates.' },
+          { cols: ['Value'] },
+          { sec: 'Group' },
+          { k: 't0', l: 'Group revenue, last year', v: ['?SUM({d0@B}:{d0@E})'], hint: 'SUM of last year’s dollar revenue.' },
+          { k: 't1', l: 'Group revenue, this year', v: ['?SUM({d1@B}:{d1@E})'], hint: 'SUM of this year’s dollar revenue.' },
+          { k: 'tp', l: 'Group operating profit', b: true, v: ['?SUM({dp@B}:{dp@E})'], hint: 'SUM of operating profit in dollars.' },
+          { k: 'gr', l: 'Reported growth', f: '%', v: ['?{t1}/{t0}-1'], hint: 'This year ÷ last year − 1.' },
+          { k: 'ccg', l: 'Constant-currency growth', f: '%', b: true, v: ['?SUM({cc@B}:{cc@E})/{t0}-1'], hint: 'SUM of revenue at last year’s rates ÷ last year’s group revenue − 1.' },
+          { k: 'fxe', l: 'Growth from currencies', f: '%', v: ['?{gr}-{ccg}'], hint: 'Reported growth − constant-currency growth.' },
+          { sec: 'If every currency falls' },
+          { k: 'shock', l: 'Fall against the dollar', f: '%', v: [r.step(0.05, 0.2, 0.01)] },
+          { k: 'hedge', l: 'Share of profit hedged', f: '%', v: [r.step(0.3, 0.8, 0.05)] },
+          { k: 'raw', l: 'Profit lost with no hedge', v: ['?{tp}*{shock}'], hint: 'Group operating profit × the fall.' },
+          { k: 'net', l: 'Profit lost after the hedge', b: true, v: ['?{raw}*(1-{hedge})'], hint: 'The loss with no hedge × the share that is not hedged.' },
+        ],
+      },
+      ok: (v) => v('tp')[0] > 10 && Math.abs(v('fxe')[0]) > 0.003 && v('ccg')[0] > 0,
+    };
+  };
+
+  GEN.fund = (r) => {
+    const name = `${r.pick(PLACES)} Capital`;
+    const taken = new Set(), n = 5;
+    const sides = [1, ...r.shuffle([1, 1, -1, -1])];
+    const pos = sides.map((side, i) => {
+      const p0 = r.step(12, 160, 0.5), good = r.chance(0.72), move = r.float(0.03, 0.28) * (good ? side : -side);
+      return [`p${i + 1}`, company(r, r.pick(SECTORS), taken), side, r.step(0.5, 6, 0.1), p0, Math.max(2, rnd(p0 * (1 + move), 0.25))];
+    });
+    const gross = pos.reduce((a, p) => a + p[3] * p[5], 0);
+    const nav = Math.max(50, rnd(gross / r.float(1.1, 1.9), 10)), hwm = rnd(nav * r.float(1, 1.04), 1);
+    const pnl = pos.reduce((a, p) => a + p[2] * p[3] * (p[5] - p[4]), 0);
+    return {
+      def: {
+        company: name,
+        module: 'Hedge fund',
+        title: `${name}: positions and fees`,
+        brief: `${name} owns some shares (long) and has bet against others (short). Work out each position’s size and profit, the fund’s total exposure, ` +
+          'and what investors have left after the manager takes two and twenty.',
+        learn: [
+          'A long makes money when the price rises. A short makes money when it falls. The +1 / −1 flag handles both.',
+          'Gross exposure adds every position. Net exposure takes shorts away from longs.',
+          'The performance fee is only charged above the high-water mark, the most the fund has ever been worth.',
+        ],
+        colKeys: { side: 'B', sh: 'C', p0: 'D', p1: 'E', size: 'F', net: 'G', pnl: 'H' },
+        colFmt: { B: 'flag', C: 'r2', D: 'px', E: 'px' },
+        rows: [
+          { cols: ['Long 1, short −1', 'Shares (m)', 'Entry price', 'Price now', 'Size ($m)', 'Net exposure', 'Profit / (loss)'] },
+          { sec: 'Positions' },
+          ...pos.map(([k, l, side, sh, p0, p1]) => ({
+            k, l, fixed: [1], v: [side, sh, p0, p1, '?[sh]*[p1]', '?[side]*[size]', '?[side]*[sh]*([p1]-[p0])'],
+            hint: 'Size = shares × price now. Net exposure = flag × size. Profit = flag × shares × (price now − entry price).',
+          })),
+          { k: 'tot', l: 'Total', b: true, v: [null, null, null, null, ...['size', 'net', 'pnl'].map((c) => `?SUM([${c}@p1]:[${c}@p${n}])`)], hint: 'SUM of the column above.' },
+          { cols: ['Value'] },
+          { sec: 'The fund ($ millions)' },
+          { k: 'nav', l: 'Fund value at start', v: [nav] },
+          { k: 'hwm', l: 'High-water mark', v: [hwm] },
+          { k: 'mf', l: 'Management fee', f: '%', v: [r.pick([0.015, 0.02, 0.02])] },
+          { k: 'pf', l: 'Performance fee', f: '%', v: [r.pick([0.15, 0.2, 0.2])] },
+          { sec: 'Risk' },
+          { k: 'gx', l: 'Gross exposure / fund value', f: '%', v: ['?[size@tot]/{nav}'], hint: 'Total size ÷ fund value at start.' },
+          { k: 'nx', l: 'Net exposure / fund value', f: '%', v: ['?[net@tot]/{nav}'], hint: 'Total net exposure ÷ fund value at start.' },
+          { sec: 'Two and twenty' },
+          { k: 'mfee', l: 'Management fee charged', v: ['?{nav}*{mf}'], hint: 'Fund value at start × management fee.' },
+          { k: 'pre', l: 'Value before performance fee', v: ['?{nav}+[pnl@tot]-{mfee}'], hint: 'Fund value at start + total profit − management fee charged.' },
+          { k: 'pfee', l: 'Performance fee charged', v: ['?MAX({pre}-{hwm},0)*{pf}'], hint: 'Only the part above the high-water mark, never less than 0: MAX(value − mark, 0) × performance fee.' },
+          { k: 'end', l: 'Fund value at end', b: true, v: ['?{pre}-{pfee}'], hint: 'Value before performance fee − performance fee charged.' },
+          { sec: 'Returns' },
+          { k: 'gret', l: 'Return before fees', f: '%', v: ['?[pnl@tot]/{nav}'], hint: 'Total profit ÷ fund value at start.' },
+          { k: 'nret', l: 'Return investors keep', f: '%', b: true, v: ['?{end}/{nav}-1'], hint: 'Fund value at end ÷ fund value at start − 1.' },
+          { k: 'drag', l: 'Return lost to fees', f: '%', v: ['?{gret}-{nret}'], hint: 'Return before fees − return investors keep.' },
+        ],
+      },
+      ok: (v) => pnl / nav > 0.06 && pnl / nav < 0.4 && v('pfee')[0] > 0.5 && v('nx')[0] > 0.05,
+    };
+  };
+
   // ---------- building a puzzle ----------
   // Turn some optional rows into pre-built formulas so each day's puzzle has a different shape.
   function prebuild(rows, r, p) {
@@ -620,16 +745,16 @@
   }
 
   // ---------- daily speedrun ----------
-  const KINDS = ['startup', 'comps', 'credit', 'dcf', 'mna', 'lbo', 'three'];
+  const KINDS = ['startup', 'comps', 'credit', 'dcf', 'mna', 'lbo', 'three', 'fx', 'fund'];
   const KIND_NAMES = {
-    startup: 'Burn and runway', comps: 'Trading comps', credit: 'Debt schedule', dcf: 'DCF',
-    mna: 'Accretion / dilution', lbo: 'LBO', three: 'Three-statement model',
+    startup: 'Burn and runway', comps: 'Trading comps', credit: 'Debt schedule', dcf: 'DCF', mna: 'Accretion / dilution',
+    lbo: 'LBO', three: 'Three-statement model', fx: 'Currency consolidation', fund: 'Hedge fund fees',
   };
-  // Each week is a shuffled tour of all seven models.
+  // Seven different models each week. FX and hedge funds joined in week 5; earlier weeks keep the puzzles people played.
   function dailyKind(ds) {
     const i = dayIndex(ds);
     const week = Math.floor(i / 7);
-    return rng(`week:${week}`).shuffle(KINDS)[((i % 7) + 7) % 7];
+    return rng(`week:${week}`).shuffle(week < 5 ? KINDS.slice(0, 7) : KINDS)[((i % 7) + 7) % 7];
   }
   const dailyCache = new Map();
   function daily(ds) {

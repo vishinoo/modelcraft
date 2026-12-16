@@ -1,8 +1,8 @@
-// Verifies every level: answer keys evaluate without errors, grade as correct,
+// Verifies the checker on a set of fixed models, then every training lesson and generated puzzle: answer keys evaluate without errors, grade as correct,
 // and the checker catches common mistakes.
 require('../public/engine.js');
 require('../public/model.js');
-require('../public/levels.js');
+require('./levels.fixture.js');
 const MC = globalThis.MC;
 let fails = 0;
 const fail = (m) => { fails++; console.log('  FAIL', m); };
@@ -99,6 +99,39 @@ for (let i = 0; i < 30; i++) {
     if (def.kind === 'three') for (let cc = 1; cc < sh.ncols; cc++) { const x = get(sh.rowOf.chk, cc); if (Math.abs(x) > 1e-6) fail(`${def.id} balance check ${x}`); }
   }
 }
+// Training lessons: the steps must teach every yellow cell, and every reference in the text must resolve
+require('../public/training.js');
+const T = MC.training;
+for (const id of ['basics', ...MC.story.bosses.map((b) => b.id)]) {
+  if (!T.lessons[id]) { fail(`no training for ${id}`); continue; }
+  const def = T.lesson(id), sh = MC.buildLevel(def), get = MC.makeGetter(sh, { mode: 'ref' });
+  const taught = new Set(def.steps.flatMap((st) => { T.stepText(sh, st.say); return T.stepCells(sh, st.do); }));
+  for (const k of sh.targets) {
+    const c = sh.cells.get(k), v = get(c.r, c.c);
+    if (!taught.has(k)) fail(`training ${id}: ${c.addr} is never taught`);
+    if (typeof v !== 'number' || !isFinite(v)) fail(`training ${id}: ${c.addr} = ${JSON.stringify(v)}`);
+    if (!MC.gradeCell(sh, k, MC.readEntry(c.sol)).ok) fail(`training ${id}: answer rejected at ${c.addr}`);
+  }
+  for (const k of taught) if (!sh.targets.includes(k)) fail(`training ${id}: a step points at a locked cell`);
+}
+console.log(`  ${Object.keys(T.lessons).length} training lessons checked`);
+for (const b of MC.story.bosses) {
+  if ([b.name, b.scene, b.mail, b.lose, b.lines.ping].some((x) => !x)) fail(`${b.id} is missing part of its story`);
+  const text = JSON.stringify([b.mail, b.intro, b.win, b.lose, b.after, b.lines]);
+  const def = MC.story.level(MC.story.bosses.indexOf(b), '2026-12-16'), sh = MC.buildLevel(def);
+  for (const [, k] of text.matchAll(/\{(\w+)\}/g)) if (typeof def[k] !== 'string' && sh.rowOf[k] === undefined) fail(`${b.id} text uses unknown {${k}}`);
+}
+// Currency quotes: dividing by a rate that is already in dollars (or the reverse) must be rejected
+{
+  const def = MC.generate('fx', 'trap', {}), sh = MC.buildLevel(def), per = def.rows.find((x) => x.k === 'per').v;
+  per.forEach((p, i) => {
+    const q = MC.idxToCol(i + 1) + (sh.rowOf.q0 + 1), k = MC.key(sh.rowOf.u0, i + 1);
+    if (MC.gradeCell(sh, k, MC.readEntry(p ? `=${q}` : `=1/${q}`)).ok) fail(`fx accepts an upside-down rate in column ${i + 1}`);
+  });
+}
+// Days before the two newest models joined keep the model they had
+if (MC.dailyKind('2026-12-22') !== MC.rng('week:4').shuffle(MC.KINDS.slice(0, 7))[6]) fail('an old daily changed its model');
+for (const kind of MC.KINDS) if (!MC.KIND_NAMES[kind] || !MC.GEN[kind]) fail(`${kind} has no name or generator`);
 const sameA = JSON.stringify(MC.generate('lbo', 'x', {}).rows), sameB = JSON.stringify(MC.generate('lbo', 'x', {}).rows);
 if (sameA !== sameB) fail('generator is not deterministic');
 if (JSON.stringify(MC.daily('2026-12-01').rows) === JSON.stringify(MC.daily('2026-12-02').rows)) fail('two days produced the same daily');
