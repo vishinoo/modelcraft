@@ -5,6 +5,7 @@
   const $ = (s) => document.querySelector(s);
   const HINT_PENALTY = 30000;
   const FILL_PENALTY = 90000;
+  const WRONG_PENALTY = 10000;
   const sfx = MC.audio.sfx;
 
   // ---------- persistence ----------
@@ -56,7 +57,7 @@
       case 'flag': return String(v);
       case 'r2': return v.toFixed(2);
       case 'r4': return v.toFixed(4);
-      case 'n': return paren(a.toLocaleString('en-US', { maximumFractionDigits: Number.isInteger(a) ? 0 : 1 }), neg);
+      case 'n': return paren(a.toLocaleString('en-US', { maximumFractionDigits: Number.isInteger(a) || a >= 1000 ? 0 : 1 }), neg);
       case 'chk': return Math.abs(v) < 0.005 ? '0.0' : paren(a.toFixed(1), neg);
       default: return paren(a.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), neg);
     }
@@ -189,14 +190,21 @@
   const { people: PEOPLE, mails: MAILS, texts: TEXTS } = MC.inbox;
   const QUESTS = MAILS.filter((m) => m.quest);
   const questsDone = () => QUESTS.filter((m) => saved.story.trained[m.quest]).length;
-  const sideMail = (key) => MAILS.find((m) => 'side:' + m.id === key);
+  const TAUNTS = BOSSES.flatMap((b) => b.taunts);
+  const mailById = (id) => MAILS.find((m) => m.id === id) || TAUNTS.find((m) => m.id === id);
+  const sideMail = (key) => (String(key).startsWith('side:') ? mailById(key.slice(5)) : undefined);
   const face = (who, cls) => (PEOPLE[who].tile ? MC.tile(...PEOPLE[who].tile) : ava(who, cls));
   // Pick who writes next at random; each person's own story still arrives in order.
+  // Each round you win lets every contact write one more, and only so many people write per round.
+  const mailCap = () => (saved.story.champion ? Infinity : nextBoss() === 0 ? 3 : 5);
+  const mailFull = () => saved.story.box.filter((x) => x.at === nextBoss()).length >= mailCap();
   function deliver(count, quest) {
     const st = saved.story, got = new Set(st.box.map((x) => x.id)), out = [];
-    for (let k = 0; k < count; k++) {
-      const last = st.box.length ? MAILS.find((m) => m.id === st.box[st.box.length - 1].id).who : '';
-      const heads = Object.keys(PEOPLE).map((who) => MAILS.find((m) => m.who === who && !got.has(m.id))).filter((m) => m && (m.from || 0) <= wonCount());
+    for (let k = 0; k < count && !mailFull(); k++) {
+      const last = st.box.length ? mailById(st.box[st.box.length - 1].id)?.who : '';
+      const heads = Object.keys(PEOPLE).map((who) => MAILS.filter((m) => m.who === who))
+        .map((own) => { const i = own.findIndex((m) => !got.has(m.id)); return i <= nextBoss() ? own[i] : null; })
+        .filter((m) => m && (m.from || 0) <= wonCount());
       const pool = quest && !k && heads.some((m) => m.quest) ? heads.filter((m) => m.quest) : heads.length > 1 ? heads.filter((m) => m.who !== last) : heads;
       if (!pool.length) break;
       const m = pool[Math.floor(Math.random() * pool.length)];
@@ -206,29 +214,47 @@
     persist();
     return out;
   }
-  // While you sit at your desk, somebody writes every so often.
+  // The rival you haven't beaten writes too, a little ruder each time. Losing to them earns one special email.
+  // Taunts use the same mail cap as everybody else, so after a loss it takes an older taunt's place if the box is full.
+  function taunt(lost) {
+    const st = saved.story, at = nextBoss(), b = BOSSES[at];
+    const m = b && b.taunts.find((x) => !!x.lost === !!lost && !st.box.some((y) => y.id === x.id));
+    if (!m) return null;
+    if (mailFull()) {
+      const old = lost ? st.box.findIndex((x) => x.at === at && mailById(x.id)?.boss) : -1;
+      if (old < 0) return null;
+      st.box.splice(old, 1);
+    }
+    st.box.push({ id: m.id, at });
+    persist();
+    return m;
+  }
+  // While you sit at your desk, somebody writes every so often: your rival, then somebody else, in turn.
   setInterval(() => {
     const st = saved.story;
     if (S || $('#desk').hidden || document.hidden || document.querySelector('dialog[open]') || !st.trained.basics) return;
-    if (st.box.filter((x) => x.at === nextBoss()).length >= 6) return;
-    const [m] = deliver(1);
+    const lastIn = st.box.filter((x) => x.at === nextBoss()).pop();
+    const m = (!mailById(lastIn?.id)?.boss && taunt()) || deliver(1)[0] || taunt();
     if (!m) return;
     const had = document.activeElement?.dataset?.mail, list = $('#desk .mails'), top = list.scrollTop;
     list.innerHTML = mailRows();
     list.scrollTop = top;
     if (had) $(`[data-mail="${had}"]`)?.focus({ preventScroll: true });
-    notify({ avatar: face(m.who), name: PEOPLE[m.who].name, app: 'New mail', text: m.subject });
+    const b = m.boss && BOSSES.find((x) => x.id === m.boss);
+    notify({ avatar: b ? ava(b.id, '', 'smug') : face(m.who), name: b ? b.name : PEOPLE[m.who].name, app: 'New mail', text: b ? fillText(m.subject, bossDef(nextBoss())) : m.subject, tone: b && 'smug' });
   }, 22000);
   function mailRows() {
     const st = saved.story, next = nextBoss(), rows = [];
     const row = (key, pic, from, subject, tag) => `<li><button type="button" data-mail="${key}" ${String(openMail) === String(key) ? 'aria-current="true"' : ''}>${pic}<div><b><span class="sub">${esc(from)}</span>${tag}</b><span class="sub">${esc(subject)}</span></div></button></li>`;
     const NEW = '<span class="tag new">NEW</span>';
+    if (mailFull() && next < BOSSES.length) rows.push(`<li class="mailnote">No more mail for now. Beat ${esc(BOSSES[next].name)} to hear from more people.</li>`);
     for (let i = BOSSES.length; i >= 0; i--) {
       const b = BOSSES[i], won = b && st.beaten[b.id];
       if (b && (won || i <= next)) rows.push(row(i, ava(b.id), b.name, fillText(b.mail.subject, bossDef(i)), won ? '<span class="tag">WON</span>' : `<span class="tag boss">FIGHT</span>`));
       for (const x of st.box.filter((y) => y.at === i).reverse()) {
-        const m = MAILS.find((y) => y.id === x.id);
-        if (m) rows.push(row('side:' + m.id, face(m.who), PEOPLE[m.who].name, m.subject, m.quest ? (st.trained[m.quest] ? '<span class="tag">DONE</span>' : '<span class="tag quest">QUEST</span>') : st.read[m.id] ? '' : NEW));
+        const m = mailById(x.id);
+        if (m && m.boss) rows.push(row('side:' + m.id, ava(m.boss, '', 'smug'), BOSSES[i].name, fillText(m.subject, bossDef(i)), st.read[m.id] ? '' : NEW));
+        else if (m) rows.push(row('side:' + m.id, face(m.who), PEOPLE[m.who].name, m.subject, m.quest ? (st.trained[m.quest] ? '<span class="tag">DONE</span>' : '<span class="tag quest">QUEST</span>') : st.read[m.id] ? '' : NEW));
       }
     }
     rows.push(row('welcome', ava('dave'), 'Dave Dividend', MC.story.welcome.subject, st.trained.basics ? '<span class="tag">DONE</span>' : ''));
@@ -270,6 +296,13 @@
     if (side) {
       const p = PEOPLE[side.who], q = side.quest && MC.training.lessons[side.quest], done = q && st.trained[side.quest];
       if (!st.read[side.id]) { st.read[side.id] = true; persist(); $(`[data-mail="${openMail}"] .tag.new`)?.remove(); }
+      if (side.boss) {
+        const i = BOSSES.findIndex((b) => b.id === side.boss), b = BOSSES[i], d = bossDef(i), won = st.beaten[b.id], ready = st.trained[b.id];
+        el.innerHTML = `<div class="m-head">${ava(b.id, 'lg', won ? 'hurt' : side.lost ? 'smug' : 'angry')}<div><h2>${esc(fillText(side.subject, d))}</h2><p>From <strong>${esc(b.name)}</strong>, ${won ? 'who you beat' : 'still waiting for you'}</p><p>${side.time}</p></div></div>${body(side.body.map((x) => fillText(x, d)))}
+          ${won ? '' : `<div class="steps"><button class="btn${ready ? '' : ' primary'}" type="button" data-act="train" data-id="${b.id}">Train first<small>${esc(b.model)} with Dave</small></button>
+          <button class="btn${ready ? ' primary' : ''}" type="button" data-act="fight" data-id="${i}">${side.lost ? 'Take the rematch' : 'Accept the fight'}<small>${esc(first(b))} needs ${fmtTime(bossTime(i), false)}</small></button></div>`}`;
+        return;
+      }
       el.innerHTML = `<div class="m-head">${face(side.who, 'lg')}<div><h2>${esc(side.subject)}</h2><p>From <strong>${esc(p.name)}</strong>, ${esc(p.role)}</p><p>${side.time}</p></div></div>${body(side.body)}
         ${q ? `<div class="steps"><button class="btn${done ? '' : ' primary'}" type="button" data-act="train" data-id="${side.quest}">${done ? 'Ride again' : 'Start side quest'}<small>${esc(q.title)}</small></button></div>` : ''}`;
       return;
@@ -283,7 +316,7 @@
         <p>From <strong>${esc(b.name)}</strong>, ${esc(b.facet)}</p><p>${b.mail.time}</p>
         <p>At stake: <strong>${esc(def.company)}</strong></p></div></div>
       ${body(b.mail.body.map(T))}
-      <div class="tip">${ava('dave')}<p><b>Dave says</b>${esc(b.mail.tip)}</p></div>
+      <div class="tip">${ava('dave')}<div><p><b>Dave says</b>${esc(b.mail.tip)}</p><p><b>${won ? `Why ${esc(first(b))} is like that` : 'What Dave’s heard'}</b>${esc(won ? b.truth : b.rumour)}</p></div></div>
       <div class="steps">
         <div class="stepbox">1. Read<small>${won ? `Beaten${rec && rec.margin ? `, won by ${fmtTime(rec.margin, false)}` : ''}` : 'Done'}</small></div>
         <button class="btn${done || won ? '' : ' primary'}" type="button" data-act="train" data-id="${b.id}">2. Train<small>${done ? 'Done. Train again?' : `Learn ${esc(b.model.toLowerCase().replace('dcf with wacc', 'the DCF'))} with Dave`}</small></button>
@@ -303,7 +336,11 @@
   let dailyShown = '';
   function renderDaily() {
     const ds = MC.todayStr();
-    dailyShown = ds;
+    if (dailyShown !== ds) { // a new day: get its model first
+      dailyShown = ds;
+      MC.loadDaily(ds).then(() => { if (!$('#daily').hidden) renderDaily(); });
+      return;
+    }
     const def = MC.daily(ds), res = saved.daily[ds];
     $('#daily').innerHTML = `
       <header class="bar">${backBtn}<h1>Daily challenge</h1></header>
@@ -557,15 +594,14 @@
       race: ctx.boss ? buildRace(def, sheet, ctx.boss) : null,
       mood: 'even', said: new Set(), lastTaunt: 0, tidx: {}, nextPing: 25000 + Math.random() * 15000, you: 0,
       user: new Map(), results: new Map(), values: new Map(),
-      cur: { r: 0, c: 1 }, anchor: { r: 0, c: 1 },
+      cur: { r: 0, c: 1 }, anchor: { r: 0, c: 1 }, far: { r: 0, c: 1 }, tabFrom: null, showF: false,
       edit: null, undo: [], redo: [], clip: null,
       acc: 0, t0: 0, running: false, pen: 0,
       hints: new Set(), filled: new Set(), misses: 0,
       splits: new Map(), done: false, step: -1,
     };
-    const f = sheet.cells.get(sheet.targets[0]);
-    S.cur = { r: f.r, c: f.c };
-    S.anchor = { ...S.cur };
+    const f = sheet.cells.get(sheet.order[0]);
+    setCur(f.r, f.c);
     SCREENS.forEach((p) => { $('#' + p).hidden = true; });
     $('#play').hidden = false;
     const train = ctx.mode === 'train';
@@ -577,6 +613,7 @@
     history.replaceState(null, '', S.hash);
     window.scrollTo(0, 0);
     buildGrid();
+    showAnts();
     recalc();
     renderHud();
     renderSelection();
@@ -643,7 +680,7 @@
   function buildRace(def, sheet, boss) {
     const r = MC.rng(`race:${def.id}`);
     const total = def.par * boss.pace * 1000;
-    const cells = sheet.targets.map((k) => sheet.cells.get(k));
+    const cells = sheet.order.map((k) => sheet.cells.get(k));
     const w = [];
     let rowJ = 1;
     cells.forEach((c, i) => {
@@ -768,8 +805,8 @@
   function showIntro() {
     const d = S.def, dlg = $('#introDlg'), b = S.ctx.boss;
     const stakes = b
-      ? `<div class="stakes">${ava(b.id)}<p><b>${esc(b.name)}</b> needs about ${fmtTime(S.race.total, false)}. Every correct cell hits them, every cell they finish hits you. Hints and answers give them extra time.</p></div>`
-      : `<div class="stakes"><p>${S.ctx.mode === 'daily' ? 'Everyone gets this sheet today. A new one arrives at midnight.' : `Sheet ${S.ctx.run + 1} of this run. Clear it and the next one gets harder.`} Hints and answers add time.</p></div>`;
+      ? `<div class="stakes">${ava(b.id)}<p><b>${esc(b.name)}</b> needs about ${fmtTime(S.race.total, false)}. Every correct cell hits them, every cell they finish hits you. A wrong formula gives them 10 seconds. Hints and answers give them more.</p></div>`
+      : `<div class="stakes"><p>${S.ctx.mode === 'daily' ? 'Everyone gets this sheet today. A new one arrives at midnight.' : `Sheet ${S.ctx.run + 1} of this run. Clear it and the next one gets harder.`} Wrong formulas, hints and answers add time.</p></div>`;
     const going = S.acc > 0 || S.raced;
     dlg.innerHTML = `
       <div class="dhead${b ? ' hot' : ''}"><div>${esc(b ? `Round ${S.ctx.bossIdx + 1}` : d.module)}</div><h2>${esc(going ? 'Paused' : d.title)}</h2></div>
@@ -906,6 +943,7 @@
     const snap = S, { boss } = S.ctx;
     record(boss, false);
     persist();
+    if (boss === BOSSES[nextBoss()]) taunt(true);
     clearNotifs();
     MC.audio.music(null);
     sfx('lose');
@@ -978,7 +1016,7 @@
     $('#pips').innerHTML = steps.map((_, i) => `<i class="${i < S.step ? 'done' : i === S.step ? 'now' : ''}"></i>`).join('');
     if (S.step >= steps.length) { trainDone(); return; }
     const k = openCells()[0];
-    if (k) { const c = S.sheet.cells.get(k); S.cur = { r: c.r, c: c.c }; S.anchor = { ...S.cur }; renderSelection(); }
+    if (k) { const c = S.sheet.cells.get(k); setCur(c.r, c.c); renderSelection(); }
     renderCoach(true);
     if (k) $('#gridWrap').focus(); else $('#coach [data-act="next"]').focus();
   }
@@ -1114,6 +1152,22 @@
     grid.style.width = total + 'px';
   }
 
+  // A right formula can still read 0 because a cell it links to isn't built yet.
+  function waiting(cell) {
+    const res = S.results.get(cell.key), v = S.values.get(cell.key);
+    return !!(res && res.ok) && !MC.close(v, res.expected);
+  }
+  function waitingOn(cell, seen = new Set()) {
+    for (const rg of MC.scanRefs(sourceText(cell))) for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) {
+      const x = cellAt(r, c);
+      if (!x || x.kind === 'input' || x.kind === 'text' || seen.has(x.key)) continue;
+      seen.add(x.key);
+      if (x.kind === 'target' && !S.results.get(x.key)?.ok) return x;
+      const deeper = waitingOn(x, seen);
+      if (deeper) return deeper;
+    }
+    return null;
+  }
   function recalc() {
     S.values = MC.evaluateAll(S.sheet, S.user);
     for (const cell of S.sheet.cells.values()) paintCell(cell);
@@ -1121,7 +1175,7 @@
   function paintCell(cell) {
     const el = td[cell.r][cell.c];
     const v = S.values.get(cell.key);
-    el.textContent = fmtVal(v, cell.fmt);
+    el.textContent = S.showF && cell.kind !== 'text' ? sourceText(cell) : fmtVal(v, cell.fmt);
     const cls = ['k-' + cell.kind];
     if (cell.c === 0) cls.push('lab');
     if (cell.kind === 'text') cls.push('lab');
@@ -1131,16 +1185,20 @@
       if (S.user.has(cell.key)) cls.push('filled');
       const res = S.results.get(cell.key);
       if (res && res.status !== 'empty') cls.push(res.ok ? 'st-ok' : 'st-bad');
+      if (waiting(cell)) cls.push('wait');
       if (S.filled.has(cell.key)) cls.push('revealed');
     }
     el.className = cls.join(' ');
   }
 
   // ---------- selection ----------
+  // Like Excel: cur is the white active cell, and the block runs from anchor to far.
+  const setCur = (r, c) => { S.cur = { r, c }; S.anchor = { r, c }; S.far = { r, c }; S.tabFrom = null; };
   const selRect = () => ({
-    r1: Math.min(S.cur.r, S.anchor.r), r2: Math.max(S.cur.r, S.anchor.r),
-    c1: Math.min(S.cur.c, S.anchor.c), c2: Math.max(S.cur.c, S.anchor.c),
+    r1: Math.min(S.far.r, S.anchor.r), r2: Math.max(S.far.r, S.anchor.r),
+    c1: Math.min(S.far.c, S.anchor.c), c2: Math.max(S.far.c, S.anchor.c),
   });
+  const isMulti = () => S.far.r !== S.anchor.r || S.far.c !== S.anchor.c;
   let lastSel = [];
   function renderSelection() {
     lastSel.forEach((el) => el.classList.remove('in-sel', 'cur'));
@@ -1159,7 +1217,11 @@
     $(`#grid th[data-ch="${S.cur.c}"]`)?.classList.add('cur-h');
     $(`#grid th[data-rh="${S.cur.r}"]`)?.classList.add('cur-h');
     $('#nameBox').textContent = multi ? `${MC.addr(r1, c1)}:${MC.addr(r2, c2)}` : MC.addr(S.cur.r, S.cur.c);
-    scrollIntoView(curEl);
+    scrollIntoView(isMulti() ? td[S.far.r][S.far.c] : curEl);
+    const corner = td[r2][c2], h = $('#fillHandle');
+    h.hidden = !!S.edit || S.done;
+    h.style.top = corner.offsetTop + corner.offsetHeight - 6 + 'px';
+    h.style.left = corner.offsetLeft + corner.offsetWidth - 6 + 'px';
     if (!S.edit) syncFx();
     if (S.ctx.mode !== 'train') renderInspector();
   }
@@ -1175,9 +1237,25 @@
   function select(r, c, extend) {
     r = Math.max(0, Math.min(S.sheet.nrows - 1, r));
     c = Math.max(0, Math.min(S.sheet.ncols - 1, c));
-    S.cur = { r, c };
-    if (!extend) S.anchor = { r, c };
+    if (extend) { S.anchor = { ...S.cur }; S.far = { r, c }; } else setCur(r, c);
     renderSelection();
+  }
+  function selectRect(r1, c1, r2, c2, cur) {
+    S.anchor = { r: r1, c: c1 }; S.far = { r: r2, c: c2 }; S.cur = cur || { r: r1, c: c1 }; S.tabFrom = null;
+    renderSelection();
+  }
+  // Enter and Tab: walk inside a selected block, or step to the next cell.
+  function step(dr, dc) {
+    if (isMulti()) {
+      const { r1, r2, c1, c2 } = selRect(), H = r2 - r1 + 1, W = c2 - c1 + 1, n = H * W;
+      const i = S.cur.r - r1, j = S.cur.c - c1;
+      const at = ((dr ? j * H + i + dr : i * W + j + dc) + n) % n;
+      S.cur = dr ? { r: r1 + (at % H), c: c1 + Math.floor(at / H) } : { r: r1 + Math.floor(at / W), c: c1 + (at % W) };
+      renderSelection();
+      return;
+    }
+    const from = S.tabFrom === null ? S.cur.c : S.tabFrom;
+    if (dc) { select(S.cur.r, S.cur.c + dc); S.tabFrom = from; } else select(S.cur.r + dr, dr > 0 ? from : S.cur.c);
   }
   const cellAt = (r, c) => S.sheet.cells.get(MC.key(r, c));
   const curCell = () => cellAt(S.cur.r, S.cur.c);
@@ -1196,6 +1274,10 @@
   }
 
   // ---------- inspector ----------
+  function waitText(cell) {
+    const on = waitingOn(cell);
+    return `The formula is right. It reads ${esc(fmtVal(S.values.get(cell.key), cell.fmt) || '0')} until ${on ? `you build ${esc(on.name)} (${on.addr})` : 'the cells it links to are built'}.`;
+  }
   function renderInspector() {
     const ins = $('#inspector');
     const cell = curCell();
@@ -1222,11 +1304,11 @@
       if (!res || res.status === 'empty') {
         h += `<div class="verdict idle"><strong>Needs a formula</strong>Type = and click the cells that drive this line.</div>`;
       } else if (res.ok) {
-        h += `<div class="verdict ok"><strong>${S.filled.has(cell.key) ? 'Filled from the answer key' : 'Correct'}</strong>Holds up when the assumptions change. Value ${esc(fmtVal(v, cell.fmt))}.</div>`;
+        h += `<div class="verdict ok"><strong>${S.filled.has(cell.key) ? 'Filled from the answer key' : 'Correct'}</strong>${waiting(cell) ? waitText(cell) : `Holds up when the assumptions change. Value ${esc(fmtVal(v, cell.fmt))}.`}</div>`;
       } else {
         const showVals = typeof res.expected === 'number';
         h += `<div class="verdict bad"><strong>${esc(res.title)}</strong><ul>${res.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-          ${showVals ? `<div class="vals">Yours: ${esc(fmtVal(res.got, cell.fmt) || 'blank')}<br>Expected: ${esc(fmtVal(res.expected, cell.fmt))}</div>` : ''}</div>`;
+          ${showVals ? `<div class="vals">Yours: ${esc(fmtVal(res.got, cell.fmt) || 'blank')}${S.race ? '' : `<br>Expected: ${esc(fmtVal(res.expected, cell.fmt))}`}</div>` : ''}</div>`;
       }
       const hint = meta && meta.hint;
       const hintShown = S.hints.has(cell.r);
@@ -1321,7 +1403,7 @@
     if (record) { S.undo.push(undo); S.redo = []; }
     afterChange(valid);
   }
-  function afterChange(keys) {
+  function afterChange(keys, replay) {
     const t = elapsed();
     const flash = [];
     let badStatus = null, bad = null;
@@ -1332,6 +1414,7 @@
       if (!res.ok && res.status !== 'empty') { S.misses++; badStatus = res.status; bad = res; }
       if (res.ok && !(prev && prev.ok)) { const cell = S.sheet.cells.get(k); flash.push(td[cell.r][cell.c]); }
     }
+    if (badStatus && !replay && !S.done && S.ctx.mode !== 'train') penalise(WRONG_PENALTY);
     if (badStatus) sfx('wrong');
     else if (flash.length && !S.race) sfx('good');
     if (S.race && !S.done) {
@@ -1361,20 +1444,21 @@
       try { setEntry(ch.key, ch[field]); } catch (e) { /* entries in history were valid */ }
     }
     toStack.push(batch);
-    afterChange(batch.map((c) => c.key));
+    afterChange(batch.map((c) => c.key), true);
   }
 
   // ---------- editing ----------
   const editor = $('#cellEditor');
   const fx = $('#fx');
-  function beginEdit(text, src = 'cell') {
+  function beginEdit(text, src = 'cell', mode = 'edit') { // mode 'enter': arrows pick cells, 'edit': arrows move the caret
     const cell = curCell();
     if (S.done || S.countdown || S.demo) return;
     if (!cell || cell.kind !== 'target') { lockedNotice(cell); return; }
     if (!S.running && !$('#introDlg').open) startClock();
-    S.anchor = { ...S.cur };
+    S.edit = { r: cell.r, c: cell.c, key: cell.key, orig: sourceText(cell), src, mode, point: null };
     renderSelection();
-    S.edit = { r: cell.r, c: cell.c, key: cell.key, orig: sourceText(cell), src, point: null };
+    if (S.clip) S.clip.live = false;
+    showAnts();
     const el = td[cell.r][cell.c];
     if (src === 'cell') {
       editor.hidden = false;
@@ -1399,20 +1483,30 @@
     syncFx();
     $('#gridWrap').focus({ preventScroll: true });
   }
-  function commitEdit(dr, dc) {
+  function commitEdit(dr, dc, everywhere) {
     if (!S.edit) return true;
-    const text = activeInput().value;
-    const { key, r, c, orig } = S.edit;
-    if (text.trim() !== (orig || '').trim()) {
-      try { MC.readEntry(text); } catch (e) {
+    const raw = activeInput().value, { key, r, c, orig } = S.edit;
+    let text = raw;
+    const changed = raw.trim() !== (orig || '').trim();
+    if (changed || everywhere) {
+      try { const en = raw.trim() ? MC.readEntry(raw) : null; if (en) text = en.text; } catch (e) {
         if (e instanceof MC.FormulaError) { $('#fxMsg').textContent = e.message; activeInput().focus(); return false; }
         throw e;
       }
       S.edit = null;
-      applyChanges([{ key, text }]);
+      let changes = [{ key, text }];
+      if (everywhere) { // Ctrl+Enter: the same formula in every selected cell
+        const q = selRect();
+        changes = [];
+        for (let i = q.r1; i <= q.r2; i++) for (let j = q.c1; j <= q.c2; j++) {
+          const x = cellAt(i, j);
+          if (x && x.kind === 'target') changes.push({ key: x.key, text: shifted(text, i - r, j - c) });
+        }
+      }
+      applyChanges(changes);
     }
     endEdit();
-    select(r + dr, c + dc);
+    if (dr || dc) step(dr, dc); else renderSelection();
     return true;
   }
   function cancelEdit() {
@@ -1455,7 +1549,7 @@
   function highlightRefs(text) {
     hlCells.forEach((el) => { el.classList.remove('hl'); el.style.removeProperty('--hlc'); });
     hlCells = [];
-    if (!text || !text.startsWith('=')) return;
+    if (!text || !/^[=+-]/.test(text)) return;
     MC.scanRefs(text).forEach((rg, i) => {
       let n = 0;
       for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) {
@@ -1473,7 +1567,7 @@
     if (!S.edit) return false;
     const inp = activeInput();
     const text = inp.value;
-    if (!text.startsWith('=')) return false;
+    if (!/^[=+-]/.test(text)) return false;
     if (S.edit.point) return true;
     const before = text.slice(0, inp.selectionStart).trimEnd();
     return /[=+\-*/^(,:<>&]$/.test(before);
@@ -1487,6 +1581,7 @@
       p = S.edit.point = { start: at, end: at, anchor: { r, c } };
     }
     if (!extend) p.anchor = { r, c };
+    p.far = { r, c };
     const a = p.anchor;
     const ref = a.r === r && a.c === c ? MC.addr(r, c)
       : `${MC.addr(Math.min(a.r, r), Math.min(a.c, c))}:${MC.addr(Math.max(a.r, r), Math.max(a.c, c))}`;
@@ -1515,8 +1610,37 @@
     (inp === editor ? fx : editor).value = out;
     const pos = hit.start + rep.length;
     inp.setSelectionRange(pos, pos);
-    if (S.edit.point) S.edit.point = null;
+    if (S.edit.point) S.edit.point.end = pos;
     highlightRefs(out);
+  }
+
+  // Arrow keys while a formula wants a reference: walk the sheet from the cell being built.
+  function pointKey(dr, dc, mod, extend) {
+    const p = S.edit.point, from = (p && p.far) || { r: S.edit.r, c: S.edit.c };
+    const to = mod ? jump(from.r, from.c, dr, dc) : { r: from.r + dr, c: from.c + dc };
+    const r = Math.max(0, Math.min(S.sheet.nrows - 1, to.r)), c = Math.max(0, Math.min(S.sheet.ncols - 1, to.c));
+    pointAt(r, c, extend && !!p);
+    scrollIntoView(td[r][c]);
+  }
+  // Alt+=: SUM the run of numbers above this cell, or to its left.
+  function autoSum() {
+    if (!S || S.done || S.countdown || S.demo) return;
+    if (S.edit) { // already writing: drop SUM( in at the caret
+      const inp = activeInput(), at = inp.selectionStart, t = inp.value, add = (t ? '' : '=') + 'SUM(';
+      inp.value = t.slice(0, at) + add + t.slice(inp.selectionEnd);
+      (inp === editor ? fx : editor).value = inp.value;
+      S.edit.point = null;
+      inp.focus(); inp.setSelectionRange(at + add.length, at + add.length);
+      highlightRefs(inp.value);
+      return;
+    }
+    const { r, c } = S.cur, num = (i, j) => { const x = cellAt(i, j); return !!x && x.kind !== 'text'; };
+    let a = r, b = c;
+    while (a > 0 && num(a - 1, c)) a--;
+    if (a === r) while (b > 1 && num(r, b - 1)) b--;
+    const rg = a < r ? [a, c, r - 1, c] : b < c ? [r, b, r, c - 1] : null;
+    beginEdit('=SUM(', 'cell', 'enter');
+    if (S.edit && rg) { pointAt(rg[0], rg[1]); pointAt(rg[2], rg[3], true); }
   }
 
   // ---------- mouse ----------
@@ -1546,10 +1670,22 @@
     const el = e.target.closest('td');
     if (!el) return;
     const r = +el.dataset.r, c = +el.dataset.c;
-    if (dragging === 'point' && S.edit && S.edit.point) pointAt(r, c, true);
+    if (dragging === 'fill') {
+      const q = S.fillFrom, down = Math.max(r - q.r2, q.r1 - r), across = Math.max(c - q.c2, q.c1 - c);
+      const to = down <= 0 && across <= 0 ? q : across >= down ? { ...q, c1: Math.min(q.c1, c), c2: Math.max(q.c2, c) } : { ...q, r1: Math.min(q.r1, r), r2: Math.max(q.r2, r) };
+      selectRect(to.r1, to.c1, to.r2, to.c2, S.cur);
+    } else if (dragging === 'point' && S.edit && S.edit.point) pointAt(r, c, true);
     else if (dragging === 'select') select(r, c, true);
   });
-  document.addEventListener('mouseup', () => { dragging = false; });
+  document.addEventListener('mouseup', () => { const was = dragging; dragging = false; if (was === 'fill' && S) fillTo(S.fillFrom, selRect()); });
+  $('#fillHandle').addEventListener('mousedown', (e) => {
+    if (!S || S.done || S.demo || S.countdown) return;
+    e.preventDefault();
+    $('#gridWrap').focus({ preventScroll: true });
+    S.fillFrom = selRect();
+    dragging = 'fill';
+  });
+  for (const inp of [editor, fx]) inp.addEventListener('mousedown', () => { if (S && S.edit) { S.edit.mode = 'edit'; S.edit.point = null; } });
   grid.addEventListener('dblclick', (e) => {
     const el = e.target.closest('td');
     if (!el || !S || S.edit) return;
@@ -1559,7 +1695,7 @@
   });
 
   // ---------- clipboard & fills ----------
-  function copySel() {
+  function copySel(cut) {
     const { r1, r2, c1, c2 } = selRect();
     const rows = [];
     for (let r = r1; r <= r2; r++) {
@@ -1567,12 +1703,20 @@
       for (let c = c1; c <= c2; c++) row.push(sourceText(cellAt(r, c)) || null);
       rows.push(row);
     }
-    S.clip = { r: r1, c: c1, rows };
+    S.clip = { r: r1, c: c1, r2, c2, rows, cut: !!cut, live: true };
+    showAnts();
     const n = (r2 - r1 + 1) * (c2 - c1 + 1);
-    toast(`Copied ${n} cell${n === 1 ? '' : 's'}. References will shift when you paste.`);
+    toast(cut ? `Cut ${plural(n, 'cell')}. Paste to move ${n === 1 ? 'it' : 'them'}.` : `Copied ${plural(n, 'cell')}. References will shift when you paste.`);
+  }
+  function showAnts() { // the dashed outline around what you copied
+    const el = $('#ants'), q = S && S.clip;
+    el.hidden = !(q && q.live);
+    if (el.hidden) return;
+    const a = td[q.r][q.c], b = td[q.r2][q.c2];
+    el.style.cssText = `top:${a.offsetTop}px;left:${a.offsetLeft}px;width:${b.offsetLeft + b.offsetWidth - a.offsetLeft}px;height:${b.offsetTop + b.offsetHeight - a.offsetTop}px`;
   }
   function shifted(text, dr, dc) {
-    return text && text.startsWith('=') ? MC.shiftFormula(text, dr, dc) : text;
+    return text && /^[=+-]/.test(text) ? MC.shiftFormula(text, dr, dc) : text;
   }
   function pasteSel() {
     if (!S.clip) { toast('Nothing copied yet. Select cells and press Ctrl C.'); return; }
@@ -1588,7 +1732,12 @@
       const cell = cellAt(r, c);
       if (!cell || cell.kind !== 'target') { if (cell) locked++; continue; }
       const src = S.clip.rows[sr][sc];
-      changes.push({ key: cell.key, text: src ? shifted(src, r - (S.clip.r + sr), c - (S.clip.c + sc)) : null });
+      changes.push({ key: cell.key, text: src ? (S.clip.cut ? src : shifted(src, r - (S.clip.r + sr), c - (S.clip.c + sc))) : null });
+    }
+    if (S.clip.cut && changes.length) { // moving: empty the old cells
+      const landed = new Set(changes.map((x) => x.key));
+      for (let r = S.clip.r; r <= S.clip.r2; r++) for (let c = S.clip.c; c <= S.clip.c2; c++) { const x = cellAt(r, c); if (x && x.kind === 'target' && !landed.has(x.key)) changes.push({ key: x.key, text: null }); }
+      S.clip = null; showAnts();
     }
     if (changes.length) { if (!S.running) startClock(); applyChanges(changes); }
     if (locked) toast(`Skipped ${locked} locked cell${locked === 1 ? '' : 's'}.`);
@@ -1612,6 +1761,16 @@
     else toast(dir === 'right' ? 'Select a row of cells starting with the one to copy, then fill right.' : 'Select a column of cells starting with the one to copy, then fill down.');
     if (locked && changes.length) toast(`Filled ${changes.length}, skipped ${locked} locked.`);
   }
+  // Drag the corner handle: repeat the block you started from across the bigger block.
+  function fillTo(q, to) {
+    const H = q.r2 - q.r1 + 1, W = q.c2 - q.c1 + 1, changes = [], wrap = (x, n) => ((x % n) + n) % n;
+    for (let r = to.r1; r <= to.r2; r++) for (let c = to.c1; c <= to.c2; c++) {
+      if (r >= q.r1 && r <= q.r2 && c >= q.c1 && c <= q.c2) continue;
+      const cell = cellAt(r, c), sr = q.r1 + wrap(r - q.r1, H), sc = q.c1 + wrap(c - q.c1, W), src = sourceText(cellAt(sr, sc));
+      if (cell && cell.kind === 'target' && src) changes.push({ key: cell.key, text: shifted(src, r - sr, c - sc) });
+    }
+    if (changes.length) { if (!S.running) startClock(); applyChanges(changes); }
+  }
   function clearSel() {
     const { r1, r2, c1, c2 } = selRect();
     const changes = [];
@@ -1627,7 +1786,54 @@
   $('#undoBtn').addEventListener('click', () => S && !S.done && undoRedo(S.undo, S.redo, 'before'));
   $('#redoBtn').addEventListener('click', () => S && !S.done && undoRedo(S.redo, S.undo, 'after'));
 
+  for (const id of ['sumBtn', 'lockBtn']) $('#' + id).addEventListener('mousedown', (e) => e.preventDefault()); // keep the formula open
+  $('#sumBtn').addEventListener('click', autoSum);
+  $('#lockBtn').addEventListener('click', () => { if (!S || S.done) return; if (S.edit) cycleAnchor(); else toast('While typing a formula, put the caret on a reference and press this (or F4) to lock it with $.'); });
+
+  // ---------- shortcut list ----------
+  const KEYS = [
+    ['Write', [['= or +', 'Start a formula'], ['Arrow keys', 'Pick a cell while the formula wants one'], ['Shift + arrows', 'Stretch the pick into a range'], ['F4', 'Lock the reference: B4, $B$4, B$4, $B4'], ['Alt + =', 'AutoSum'], ['F2 or Ctrl + U', 'Edit the cell'], ['Esc', 'Cancel']]],
+    ['Finish', [['Enter, Shift + Enter', 'Done, then down or up'], ['Tab, Shift + Tab', 'Done, then right or left'], ['Ctrl + Enter', 'Same formula in every selected cell']]],
+    ['Copy', [['Ctrl + R', 'Fill right'], ['Ctrl + D', 'Fill down'], ['Ctrl + C, X, V', 'Copy, cut, paste'], ['Ctrl + \'', 'Copy the formula from above'], ['Drag the corner', 'Fill across or down'], ['Ctrl + Z, Y', 'Undo, redo']]],
+    ['Move and select', [['Ctrl + arrows', 'Jump to the edge of the numbers'], ['Shift + arrows', 'Select cells'], ['Ctrl + Shift + arrows', 'Select to the edge'], ['Home, Ctrl + Home, Ctrl + End', 'Row start, sheet start, sheet end'], ['Shift + Space, Ctrl + Space', 'Select the row or the column'], ['Ctrl + A', 'Select everything']]],
+    ['Check', [['Ctrl + `', 'Show formulas instead of values'], ['Ctrl + [', 'Go to a cell this one uses'], ['Ctrl + ]', 'Go to a cell that uses this one']]],
+  ];
+  function showKeys() {
+    if (!S || S.countdown || S.demo || (S.edit && !commitEdit(0, 0))) return;
+    const dlg = $('#keysDlg'), snap = S, ran = S.running;
+    stopClock();
+    dlg.innerHTML = `<div class="dhead"><h2>Excel shortcuts</h2></div><div class="dbody"><p>These work here and in Excel. On a Mac, Cmd works in place of Ctrl for most of them. The clock is stopped while this is open.</p>
+      ${KEYS.map(([h, l]) => `<section class="keys"><h3>${h}</h3><dl>${l.map(([k, t]) => `<dt>${esc(k)}</dt><dd>${esc(t)}</dd>`).join('')}</dl></section>`).join('')}
+      <div class="dfoot"><button class="btn primary" type="button">Back to the sheet</button></div></div>`;
+    dlg.querySelector('button').onclick = () => dlg.close();
+    dlg.onclose = () => { if (S !== snap) return; if (ran) startClock(); $('#gridWrap').focus({ preventScroll: true }); };
+    dlg.showModal();
+    dlg.scrollTop = 0;
+  }
+  $('#keysBtn').addEventListener('click', showKeys);
+
   // ---------- keyboard ----------
+  const MOVES = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  function jump(r, c, dr, dc) { // to the edge of the data block, like Excel
+    const inb = (r, c) => r >= 0 && r < S.sheet.nrows && c >= 0 && c < S.sheet.ncols;
+    const has = (r, c) => !!cellAt(r, c) || (c === 0 && !!S.sheet.meta[r]?.label);
+    if (inb(r + dr, c + dc) && has(r, c) && has(r + dr, c + dc)) {
+      while (inb(r + dr, c + dc) && has(r + dr, c + dc)) { r += dr; c += dc; }
+    } else {
+      r += dr; c += dc;
+      while (inb(r, c) && !has(r, c) && inb(r + dr, c + dc)) { r += dr; c += dc; }
+    }
+    return { r, c };
+  }
+  function trace(forward) {
+    const me = S.cur;
+    let hit = null;
+    if (!forward) { const rg = MC.scanRefs(sourceText(curCell()))[0]; if (rg) hit = { r: rg.r1, c: rg.c1 }; }
+    else {
+      hit = [...S.sheet.cells.values()].find((x) => x.kind !== 'text' && x.kind !== 'input' && MC.scanRefs(sourceText(x)).some((g) => me.r >= g.r1 && me.r <= g.r2 && me.c >= g.c1 && me.c <= g.c2));
+    }
+    if (hit) select(hit.r, hit.c); else toast(forward ? 'No formula uses this cell yet.' : 'This cell doesn’t use any others.');
+  }
   document.addEventListener('keydown', (e) => {
     if (!S || S.countdown || S.demo || $('#play').hidden || document.querySelector('dialog[open]')) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -1635,34 +1841,39 @@
 
     if (S.edit) {
       if (e.target !== editor && e.target !== fx) return;
-      if (k === 'Enter') { e.preventDefault(); commitEdit(e.shiftKey ? -1 : 1, 0); }
+      if (e.altKey && e.code === 'Equal') { e.preventDefault(); autoSum(); }
+      else if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(0, 0, true); }
+      else if (k === 'Enter') { e.preventDefault(); commitEdit(e.shiftKey ? -1 : 1, 0); }
       else if (k === 'Tab') { e.preventDefault(); commitEdit(0, e.shiftKey ? -1 : 1); }
       else if (k === 'Escape') { e.preventDefault(); cancelEdit(); }
       else if (k === 'F4') { e.preventDefault(); cycleAnchor(); }
+      else if (k === 'F2') { e.preventDefault(); S.edit.mode = S.edit.mode === 'edit' ? 'enter' : 'edit'; S.edit.point = null; }
+      else if (MOVES[k] && S.edit.mode === 'enter') {
+        e.preventDefault();
+        if (canPoint()) pointKey(...MOVES[k], mod, e.shiftKey); else commitEdit(...MOVES[k]);
+      }
       return;
     }
     if (e.target === fx || (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' '))) return;
     if (e.target.closest && (e.target.closest('.side') || e.target.closest('.hud')) && !mod) return;
 
-    const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-    if (moves[k]) {
+    if (MOVES[k]) {
       e.preventDefault();
-      const [dr, dc] = moves[k];
-      if (mod) {
-        // Jump to the edge of the data block, like Excel.
-        let { r, c } = S.cur;
-        const inb = (r, c) => r >= 0 && r < S.sheet.nrows && c >= 0 && c < S.sheet.ncols;
-        const has = (r, c) => !!cellAt(r, c) || (c === 0 && !!S.sheet.meta[r]?.label);
-        if (inb(r + dr, c + dc) && has(r, c) && has(r + dr, c + dc)) {
-          while (inb(r + dr, c + dc) && has(r + dr, c + dc)) { r += dr; c += dc; }
-        } else {
-          r += dr; c += dc;
-          while (inb(r, c) && !has(r, c) && inb(r + dr, c + dc)) { r += dr; c += dc; }
-        }
-        select(r, c, e.shiftKey);
-      } else select(S.cur.r + dr, S.cur.c + dc, e.shiftKey);
+      const [dr, dc] = MOVES[k], from = e.shiftKey ? S.far : S.cur;
+      const to = mod ? jump(from.r, from.c, dr, dc) : { r: from.r + dr, c: from.c + dc };
+      select(to.r, to.c, e.shiftKey);
       return;
     }
+    const maxR = S.sheet.nrows - 1, maxC = S.sheet.ncols - 1, from = e.shiftKey ? S.far : S.cur;
+    if (k === 'Home') { e.preventDefault(); select(mod ? 0 : from.r, 0, e.shiftKey); return; }
+    if (k === 'End' && mod) { e.preventDefault(); select(maxR, maxC, e.shiftKey); return; }
+    if (k === 'PageDown' || k === 'PageUp') { e.preventDefault(); select(from.r + (k === 'PageUp' ? -15 : 15), from.c, e.shiftKey); return; }
+    if (k === ' ' && e.ctrlKey) { e.preventDefault(); selectRect(0, S.cur.c, maxR, S.cur.c, S.cur); return; }
+    if (k === ' ' && e.shiftKey) { e.preventDefault(); selectRect(S.cur.r, 0, S.cur.r, maxC, S.cur); return; }
+    if (mod && e.code === 'Backquote') { e.preventDefault(); S.showF = !S.showF; recalc(); renderSelection(); return; }
+    if (mod && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { e.preventDefault(); trace(e.code === 'BracketRight'); return; }
+    if (mod && e.code === 'Slash') { e.preventDefault(); showKeys(); return; }
+    if (mod && k === 'Backspace') { e.preventDefault(); scrollIntoView(td[S.cur.r][S.cur.c]); return; }
     if (S.done && !(mod && (k === 'c' || k === 'C'))) {
       if (k.length === 1 || k === 'Enter' || k === 'F2' || k === 'Delete' || k === 'Backspace') { /* review mode: read only */ }
       if (k === 'Tab') { e.preventDefault(); select(S.cur.r, S.cur.c + (e.shiftKey ? -1 : 1)); }
@@ -1672,6 +1883,14 @@
     if (mod) {
       const lk = k.toLowerCase();
       if (lk === 'c') { e.preventDefault(); copySel(); }
+      else if (lk === 'x') { e.preventDefault(); copySel(true); }
+      else if (lk === 'a') { e.preventDefault(); selectRect(0, 0, maxR, maxC, S.cur); }
+      else if (lk === 'u') { e.preventDefault(); beginEdit(sourceText(curCell())); }
+      else if (e.code === 'Quote') {
+        e.preventDefault();
+        const above = cellAt(S.cur.r - 1, S.cur.c);
+        if (above && above.kind !== 'text' && sourceText(above)) beginEdit(sourceText(above));
+      }
       else if (lk === 'v') { e.preventDefault(); pasteSel(); }
       else if (lk === 'r') { e.preventDefault(); fill('right'); }
       else if (lk === 'd') { e.preventDefault(); fill('down'); }
@@ -1679,12 +1898,14 @@
       else if (lk === 'y') { e.preventDefault(); undoRedo(S.redo, S.undo, 'after'); }
       return;
     }
-    if (k === 'Enter') { e.preventDefault(); select(S.cur.r + (e.shiftKey ? -1 : 1), S.cur.c); return; }
-    if (k === 'Tab') { e.preventDefault(); select(S.cur.r, S.cur.c + (e.shiftKey ? -1 : 1)); return; }
+    if (e.altKey && e.code === 'Equal') { e.preventDefault(); autoSum(); return; }
+    if (k === 'Enter' && S.clip && S.clip.live) { e.preventDefault(); pasteSel(); if (S.clip) S.clip.live = false; showAnts(); return; }
+    if (k === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1, 0); return; }
+    if (k === 'Tab') { e.preventDefault(); step(0, e.shiftKey ? -1 : 1); return; }
     if (k === 'F2') { e.preventDefault(); beginEdit(sourceText(curCell())); return; }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); clearSel(); return; }
-    if (k === 'Escape') { S.anchor = { ...S.cur }; renderSelection(); return; }
-    if (k.length === 1 && !e.altKey) { e.preventDefault(); beginEdit(k); }
+    if (k === 'Escape') { if (S.clip) { S.clip = null; showAnts(); } setCur(S.cur.r, S.cur.c); renderSelection(); return; }
+    if (k.length === 1 && !e.altKey) { e.preventDefault(); beginEdit(k, 'cell', 'enter'); }
   });
 
   function route() {
@@ -1706,5 +1927,6 @@
   });
 
   // ---------- boot ----------
-  MC.loadCast().then(route);
+  const font = (f) => document.fonts.load(f).catch(() => {}); // the grid measures itself, so wait for its fonts
+  Promise.all([MC.loadCast(), MC.loadDaily(MC.todayStr()), font('20px VT323'), font("20px 'Press Start 2P'")]).then(route);
 })();

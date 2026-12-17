@@ -103,6 +103,7 @@ for (let i = 0; i < 30; i++) {
 require('../public/training.js');
 const T = MC.training;
 require('../public/inbox.js');
+require('../public/lore.js');
 for (const b of MC.story.bosses) if (!T.lessons[b.id]) fail(`no training for ${b.id}`);
 for (const m of MC.inbox.mails) if (!MC.inbox.people[m.who] || !m.subject || !m.body.length || (m.quest && !T.lessons[m.quest])) fail(`broken mail ${m.id}`);
 for (const id of Object.keys(T.lessons)) {
@@ -119,8 +120,10 @@ for (const id of Object.keys(T.lessons)) {
 }
 console.log(`  ${Object.keys(T.lessons).length} training lessons checked`);
 for (const b of MC.story.bosses) {
-  if ([b.name, b.scene, b.mail, b.lose, b.lines.ping].some((x) => !x)) fail(`${b.id} is missing part of its story`);
-  const text = JSON.stringify([b.mail, b.intro, b.win, b.lose, b.after, b.lines]);
+  if ([b.name, b.scene, b.mail, b.lose, b.lines.ping, b.rumour, b.truth].some((x) => !x)) fail(`${b.id} is missing part of its story`);
+  const text = JSON.stringify([b.mail, b.intro, b.win, b.lose, b.after, b.lines, b.rumour, b.truth, b.taunts]);
+  if (b.taunts.filter((m) => !m.lost).length < 3 || b.taunts.filter((m) => m.lost).length !== 1) fail(`${b.id} needs three taunts and a rematch`);
+  for (const m of b.taunts) if (!m.subject || !m.time || !m.body.length) fail(`broken taunt ${m.id}`);
   const def = MC.story.level(MC.story.bosses.indexOf(b), '2026-12-16'), sh = MC.buildLevel(def);
   for (const [, k] of text.matchAll(/\{(\w+)\}/g)) if (typeof def[k] !== 'string' && sh.rowOf[k] === undefined) fail(`${b.id} text uses unknown {${k}}`);
 }

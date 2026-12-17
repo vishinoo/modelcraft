@@ -75,6 +75,7 @@
     const isOp = (v) => toks[p] && toks[p].t === 'op' && toks[p].v === v;
     const desc = (tk) => (tk.t === 'op' || tk.t === 'id' ? tk.v : tk.t === 'ref' ? tk.text : tk.t === 'num' ? String(tk.v) : tk.t);
     function expect(v) {
+      if (v === ')' && !toks[p] && p && !(toks[p - 1].t === 'op' && toks[p - 1].v !== ')' && toks[p - 1].v !== '%')) return;
       if (!isOp(v)) throw new FormulaError(toks[p] ? `Expected "${v}" but found "${desc(toks[p])}"` : `Missing "${v}" at the end`);
       p++;
     }
@@ -155,6 +156,10 @@
   function nums(args, get) {
     const out = [];
     for (const a of args) {
+      if (a.t !== 'range' && spans(a)) { // array maths, such as SUM(B3:E3*B4:E4)
+        for (const v of grid(a, get).v) { if (isErr(v)) return v; if (typeof v === 'number') out.push(v); }
+        continue;
+      }
       if (a.t === 'range') {
         for (const v of rangeVals(a, get)) {
           if (isErr(v)) return v;
@@ -170,6 +175,43 @@
       }
     }
     return out;
+  }
+  // ---------- arrays ----------
+  const ONE = new Set(['ABS', 'SQRT', 'LN', 'EXP', 'INT', 'SIGN', 'IF', 'ROUND']);
+  const spans = (a) => a.t === 'range' || (['neg', 'pct', 'bin'].includes(a.t) ? spans(a.a) || (!!a.b && spans(a.b)) : a.t === 'fn' && ONE.has(a.name) && a.args.some(spans));
+  // Any expression as { h, w, v }: a range gives its cells, operators work cell by cell.
+  function grid(a, get) {
+    if (a.t === 'range') return { h: a.r2 - a.r1 + 1, w: a.c2 - a.c1 + 1, v: rangeVals(a, get) };
+    if (!spans(a)) return { h: 1, w: 1, v: [evaluate(a, get)] };
+    const parts = (a.t === 'fn' ? a.args : a.t === 'bin' ? [a.a, a.b] : [a.a]).map((x) => grid(x, get));
+    const h = Math.max(...parts.map((p) => p.h)), w = Math.max(...parts.map((p) => p.w));
+    const v = [];
+    for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
+      const one = parts.map((p) => {
+        if ((p.h !== 1 && i >= p.h) || (p.w !== 1 && j >= p.w)) return { t: 'lit', v: err('#N/A') };
+        return { t: 'lit', v: p.v[(p.h === 1 ? 0 : i) * p.w + (p.w === 1 ? 0 : j)] };
+      });
+      v.push(evaluate(a.t === 'fn' ? { t: 'fn', name: a.name, args: one } : { t: a.t, op: a.op, a: one[0], b: one[1] }, get));
+    }
+    return { h, w, v };
+  }
+  // ">50", "<>0", "Cash" or 5, the way SUMIF and friends read a condition.
+  function matcher(c) {
+    if (isErr(c)) return () => false;
+    const m = typeof c === 'string' ? /^(<=|>=|<>|=|<|>)?(.*)$/.exec(c) : [0, '=', c];
+    const op = m[1] || '=', raw = m[2], n = raw === '' || raw === null ? NaN : Number(raw);
+    if (!isNaN(n)) return (v) => (typeof v === 'number' ? { '=': v === n, '<>': v !== n, '<': v < n, '>': v > n, '<=': v <= n, '>=': v >= n }[op] : op === '<>');
+    const re = new RegExp('^' + String(raw ?? '').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+    return (v) => re.test(v === null ? '' : String(v)) === (op !== '<>');
+  }
+  const same = (a, b) => (typeof a === 'string' && typeof b === 'string' ? a.toUpperCase() === b.toUpperCase() : a === b);
+  // Position (from 0) of x: exact, or the last value that is still <= x (mode 1), or >= x (mode -1).
+  function find(x, list, mode) {
+    const i = list.findIndex((v) => same(v, x));
+    if (!mode || i >= 0) return i;
+    let best = -1;
+    list.forEach((v, j) => { if (typeof v === typeof x && (mode > 0 ? v <= x : v >= x) && (best < 0 || (mode > 0 ? v > list[best] : v < list[best]))) best = j; });
+    return best;
   }
   function arg(a, get) {
     if (!a) return err('#N/A');
@@ -224,15 +266,44 @@
     MIN: (v) => (v.length ? Math.min(...v) : 0),
     MAX: (v) => (v.length ? Math.max(...v) : 0),
     COUNT: (v) => v.length,
+    SUMSQ: (v) => v.reduce((a, b) => a + b * b, 0),
+    GEOMEAN: (v) => (v.length && v.every((x) => x > 0) ? Math.exp(v.reduce((a, b) => a + Math.log(b), 0) / v.length) : err('#NUM!')),
+    VAR: (v) => { if (v.length < 2) return err('#DIV/0!'); const m = v.reduce((a, b) => a + b, 0) / v.length; return v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1); },
+    'VAR.P': (v) => { if (!v.length) return err('#DIV/0!'); const m = v.reduce((a, b) => a + b, 0) / v.length; return v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length; },
+    STDEV: (v) => { const x = AGG.VAR(v); return isErr(x) ? x : Math.sqrt(x); },
+    'STDEV.P': (v) => { const x = AGG['VAR.P'](v); return isErr(x) ? x : Math.sqrt(x); },
     MEDIAN: (v) => {
       if (!v.length) return err('#NUM!');
       const s = [...v].sort((a, b) => a - b), m = s.length >> 1;
       return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
     },
   };
-  const MATH1 = { ABS: Math.abs, SQRT: Math.sqrt, LN: Math.log, EXP: Math.exp, INT: Math.floor };
-  const FUNCTIONS = ['SUM', 'PRODUCT', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'MEDIAN', 'ABS', 'SQRT', 'LN', 'EXP', 'INT',
-    'IF', 'IFERROR', 'AND', 'OR', 'NOT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'POWER', 'MOD', 'LOG', 'NPV', 'IRR', 'PMT', 'SUMPRODUCT'];
+  Object.assign(AGG, { 'VAR.S': AGG.VAR, 'STDEV.S': AGG.STDEV, STDEVP: AGG['STDEV.P'], VARP: AGG['VAR.P'] });
+  const MATH1 = { ABS: Math.abs, SQRT: Math.sqrt, LN: Math.log, EXP: Math.exp, INT: Math.floor, SIGN: Math.sign, LOG10: Math.log10 };
+  // Excel's loan equation: pv(1+r)^n + pmt(1+r*type)((1+r)^n - 1)/r + fv = 0
+  const tvm = {
+    PV: (r, n, pmt, fv, ty) => (r === 0 ? -(fv + pmt * n) : -(fv + (pmt * (1 + r * ty) * ((1 + r) ** n - 1)) / r) / (1 + r) ** n),
+    FV: (r, n, pmt, pv, ty) => (r === 0 ? -(pv + pmt * n) : -(pv * (1 + r) ** n + (pmt * (1 + r * ty) * ((1 + r) ** n - 1)) / r)),
+    PMT: (r, n, pv, fv, ty) => (r === 0 ? -(pv + fv) / n : -(r * (pv * (1 + r) ** n + fv)) / ((1 + r * ty) * ((1 + r) ** n - 1))),
+    NPER: (r, pmt, pv, fv, ty) => (r === 0 ? -(pv + fv) / pmt : Math.log((pmt * (1 + r * ty) - fv * r) / (pv * r + pmt * (1 + r * ty))) / Math.log(1 + r)),
+    RATE: (n, pmt, pv, fv, ty, guess = 0.1) => {
+      const f = (r) => (Math.abs(r) < 1e-12 ? pv + pmt * n + fv : pv * (1 + r) ** n + (pmt * (1 + r * ty) * ((1 + r) ** n - 1)) / r + fv);
+      let r = guess;
+      for (let i = 0; i < 100; i++) { const y = f(r), d = (f(r + 1e-7) - y) / 1e-7, nr = r - y / d; if (!Number.isFinite(nr)) return NaN; if (Math.abs(nr - r) < 1e-12) return nr; r = nr; }
+      return NaN;
+    },
+  };
+  function quantile(v, p) {
+    if (!v.length || p < 0 || p > 1) return err('#NUM!');
+    const s = [...v].sort((a, b) => a - b), x = p * (s.length - 1), i = Math.floor(x);
+    return i + 1 < s.length ? s[i] + (x - i) * (s[i + 1] - s[i]) : s[i];
+  }
+  const FUNCTIONS = [...Object.keys(AGG), ...Object.keys(MATH1), ...Object.keys(tvm),
+    'SUMIF', 'SUMIFS', 'COUNTIF', 'COUNTIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS', 'COUNTA', 'COUNTBLANK', 'SUBTOTAL',
+    'LARGE', 'SMALL', 'QUARTILE', 'QUARTILE.INC', 'PERCENTILE', 'PERCENTILE.INC', 'RANK', 'RANK.EQ',
+    'INDEX', 'MATCH', 'XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'CHOOSE', 'SWITCH', 'IFS', 'IFNA', 'ISERROR', 'ISNUMBER', 'ISBLANK', 'XOR',
+    'TRUNC', 'CEILING', 'FLOOR', 'MROUND', 'PI', 'IPMT', 'PPMT', 'RRI', 'EFFECT', 'NOMINAL', 'SLN', 'ROWS', 'COLUMNS', 'TRUE', 'FALSE', 'NA', 'N',
+    'IF', 'IFERROR', 'AND', 'OR', 'NOT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'POWER', 'MOD', 'LOG', 'NPV', 'IRR', 'SUMPRODUCT'];
 
   function callFn(name, args, get) {
     if (AGG[name]) {
@@ -299,16 +370,130 @@
         const g = numArg(args[1], get, 0.1);
         return isErr(g) ? g : irr(v, g);
       }
-      case 'PMT': {
-        const r = numArg(args[0], get), n = numArg(args[1], get), pv = numArg(args[2], get);
-        const fv = numArg(args[3], get, 0), type = numArg(args[4], get, 0);
-        for (const x of [r, n, pv, fv, type]) if (isErr(x)) return x;
-        if (r === 0) return -(pv + fv) / n;
-        const q = Math.pow(1 + r, n);
-        return fin(-(r * (pv * q + fv)) / ((1 + r * type) * (q - 1)));
+      case 'PMT': case 'PV': case 'FV': case 'NPER': case 'RATE': {
+        const x = [numArg(args[0], get), numArg(args[1], get), numArg(args[2], get), numArg(args[3], get, 0), numArg(args[4], get, 0)];
+        if (name === 'RATE') x.push(numArg(args[5], get, 0.1));
+        return x.find(isErr) || fin(tvm[name](...x));
       }
+      case 'IPMT': case 'PPMT': {
+        const [r, k, n, pv, fv, ty] = [0, 1, 2, 3, 4, 5].map((i) => numArg(args[i], get, i > 3 ? 0 : undefined));
+        const bad = [r, k, n, pv, fv, ty].find(isErr);
+        if (bad) return bad;
+        if (k < 1 || k > n) return err('#NUM!');
+        const pmt = tvm.PMT(r, n, pv, fv, ty);
+        let ip = ty && k === 1 ? 0 : tvm.FV(r, k - 1, pmt, pv, ty) * r;
+        if (ty && k > 1) ip /= 1 + r;
+        return fin(name === 'IPMT' ? ip : pmt - ip);
+      }
+      case 'RRI': case 'EFFECT': case 'NOMINAL': case 'SLN': {
+        const x = args.map((a) => numArg(a, get)), bad = x.find(isErr), [a, b, c] = x;
+        if (bad) return bad;
+        if (args.length !== (name === 'RRI' || name === 'SLN' ? 3 : 2)) return err('#N/A');
+        return fin(name === 'RRI' ? (c / b) ** (1 / a) - 1 : name === 'SLN' ? (a - b) / c : name === 'EFFECT' ? (1 + a / b) ** b - 1 : b * ((1 + a) ** (1 / b) - 1));
+      }
+      case 'SUMIF': case 'COUNTIF': case 'AVERAGEIF': case 'SUMIFS': case 'COUNTIFS': case 'AVERAGEIFS': case 'MAXIFS': case 'MINIFS': {
+        const many = name.endsWith('IFS'), count = name.startsWith('COUNT');
+        const tests = many ? args.slice(count ? 0 : 1) : args.slice(0, 2);
+        const from = count ? tests[0] : many ? args[0] : args[2] || args[0];
+        if (!from || tests.length < 2 || tests.length % 2) return err('#N/A');
+        const vals = grid(from, get).v, keep = vals.map(() => true);
+        for (let i = 0; i < tests.length; i += 2) {
+          const over = grid(tests[i], get).v, hit = matcher(arg(tests[i + 1], get));
+          if (over.length !== vals.length) return err('#VALUE!');
+          over.forEach((v, j) => { if (!hit(v)) keep[j] = false; });
+        }
+        const got = vals.filter((v, j) => keep[j]);
+        if (count) return got.length;
+        const e = got.find(isErr);
+        if (e) return e;
+        return AGG[name.replace(/IFS?$/, '')](got.filter((v) => typeof v === 'number'));
+      }
+      case 'COUNTA': case 'COUNTBLANK': {
+        const v = args.flatMap((a) => grid(a, get).v), n = v.filter((x) => x !== null && x !== '').length;
+        return name === 'COUNTA' ? n : v.length - n;
+      }
+      case 'SUBTOTAL': {
+        const n = numArg(args[0], get), f = { 1: 'AVERAGE', 2: 'COUNT', 4: 'MAX', 5: 'MIN', 6: 'PRODUCT', 7: 'STDEV', 9: 'SUM', 10: 'VAR' }[n % 100];
+        return f ? callFn(f, args.slice(1), get) : err('#VALUE!');
+      }
+      case 'LARGE': case 'SMALL': case 'QUARTILE': case 'QUARTILE.INC': case 'PERCENTILE': case 'PERCENTILE.INC': {
+        const v = nums(args.slice(0, 1), get), k = numArg(args[1], get);
+        if (isErr(v)) return v; if (isErr(k)) return k;
+        if (name[0] === 'Q') return quantile(v, Math.trunc(k) / 4);
+        if (name[0] === 'P') return quantile(v, k);
+        if (k < 1 || k > v.length) return err('#NUM!');
+        return v.sort((a, b) => (name === 'LARGE' ? b - a : a - b))[Math.ceil(k) - 1];
+      }
+      case 'RANK': case 'RANK.EQ': {
+        const x = numArg(args[0], get), v = nums(args.slice(1, 2), get), up = numArg(args[2], get, 0);
+        if (isErr(x)) return x; if (isErr(v)) return v;
+        return v.includes(x) ? 1 + v.filter((y) => (up ? y < x : y > x)).length : err('#N/A');
+      }
+      case 'INDEX': {
+        if (!args[0]) return err('#N/A');
+        const g = grid(args[0], get);
+        let i = numArg(args[1], get, 1), j = numArg(args[2], get, 0);
+        if (isErr(i)) return i; if (isErr(j)) return j;
+        if (!args[2] && g.h === 1) { j = i; i = 1; }
+        i = i || 1; j = j || 1;
+        return i < 1 || j < 1 || i > g.h || j > g.w ? err('#REF!') : g.v[(Math.trunc(i) - 1) * g.w + Math.trunc(j) - 1];
+      }
+      case 'MATCH': {
+        const x = arg(args[0], get), mode = numArg(args[2], get, 1);
+        if (isErr(x)) return x; if (!args[1]) return err('#N/A');
+        const i = find(x, grid(args[1], get).v, mode);
+        return i < 0 ? err('#N/A') : i + 1;
+      }
+      case 'XLOOKUP': {
+        const x = arg(args[0], get), mode = numArg(args[4], get, 0);
+        if (isErr(x)) return x; if (!args[2]) return err('#N/A');
+        const i = find(x, grid(args[1], get).v, -mode), from = grid(args[2], get).v;
+        return i < 0 ? (args[3] ? arg(args[3], get) : err('#N/A')) : i < from.length ? from[i] : err('#VALUE!');
+      }
+      case 'VLOOKUP': case 'HLOOKUP': {
+        const x = arg(args[0], get), n = numArg(args[2], get), near = args[3] ? truthy(arg(args[3], get)) : true;
+        if (isErr(x)) return x; if (isErr(n)) return n; if (isErr(near)) return near;
+        const g = grid(args[1], get), V = name[0] === 'V';
+        if (n < 1) return err('#VALUE!');
+        if (n > (V ? g.w : g.h)) return err('#REF!');
+        const i = find(x, Array.from({ length: V ? g.h : g.w }, (_, k) => g.v[V ? k * g.w : k]), near ? 1 : 0);
+        return i < 0 ? err('#N/A') : g.v[V ? i * g.w + Math.trunc(n) - 1 : (Math.trunc(n) - 1) * g.w + i];
+      }
+      case 'CHOOSE': { const n = numArg(args[0], get); return isErr(n) ? n : n >= 1 && args[Math.trunc(n)] ? arg(args[Math.trunc(n)], get) : err('#VALUE!'); }
+      case 'SWITCH': {
+        const x = arg(args[0], get);
+        if (isErr(x)) return x;
+        let i = 1;
+        for (; i + 1 < args.length; i += 2) { const y = arg(args[i], get); if (isErr(y)) return y; if (same(x, y)) return arg(args[i + 1], get); }
+        return args[i] ? arg(args[i], get) : err('#N/A');
+      }
+      case 'IFS': {
+        for (let i = 0; i + 1 < args.length; i += 2) { const c = arg(args[i], get); if (isErr(c)) return c; const t = truthy(c); if (isErr(t)) return t; if (t) return arg(args[i + 1], get); }
+        return err('#N/A');
+      }
+      case 'IFNA': { const v = arg(args[0], get); return isErr(v) && v.err === '#N/A' ? arg(args[1], get) : v; }
+      case 'ISERROR': return isErr(arg(args[0], get));
+      case 'ISNUMBER': return typeof arg(args[0], get) === 'number';
+      case 'ISBLANK': return arg(args[0], get) === null;
+      case 'XOR': { let n = 0; for (const a of args) for (const v of grid(a, get).v) { if (isErr(v)) return v; if (v !== null && truthy(v) === true) n++; } return n % 2 === 1; }
+      case 'TRUNC': { const x = numArg(args[0], get), n = numArg(args[1], get, 0); return isErr(x) ? x : isErr(n) ? n : round(x, Math.trunc(n), 'down'); }
+      case 'CEILING': case 'FLOOR': case 'MROUND': {
+        const x = numArg(args[0], get), s = numArg(args[1], get, 1);
+        if (isErr(x)) return x; if (isErr(s)) return s;
+        if (s === 0) return name === 'FLOOR' ? err('#DIV/0!') : 0;
+        if ((x > 0 && s < 0) || (name === 'MROUND' && x < 0 && s > 0)) return err('#NUM!');
+        const q = x / s;
+        return +((name === 'CEILING' ? Math.ceil(q - 1e-10) : name === 'FLOOR' ? Math.floor(q + 1e-10) : Math.round(q + 1e-10)) * s).toPrecision(15);
+      }
+      case 'PI': return Math.PI;
+      case 'TRUE': return true;
+      case 'FALSE': return false;
+      case 'NA': return err('#N/A');
+      case 'N': { const v = arg(args[0], get); return isErr(v) ? v : typeof v === 'string' ? 0 : toNum(v); }
+      case 'ROWS': return args[0] ? grid(args[0], get).h : err('#N/A');
+      case 'COLUMNS': return args[0] ? grid(args[0], get).w : err('#N/A');
       case 'SUMPRODUCT': {
-        const arrs = args.map((a) => (a.t === 'range' ? rangeVals(a, get) : [evaluate(a, get)]));
+        const arrs = args.map((a) => grid(a, get).v);
         const len = arrs[0] ? arrs[0].length : 0;
         if (arrs.some((a) => a.length !== len)) return err('#VALUE!');
         let s = 0;
@@ -325,7 +510,7 @@
 
   function evaluate(ast, get) {
     switch (ast.t) {
-      case 'num': case 'str': case 'bool': return ast.v;
+      case 'num': case 'str': case 'bool': case 'lit': return ast.v;
       case 'name': return err('#NAME?');
       case 'referr': return err('#REF!');
       case 'ref': return ast.r < 0 || ast.c < 0 ? err('#REF!') : get(ast.r, ast.c);
@@ -340,7 +525,7 @@
         if (isErr(B)) return B;
         if (ast.op === '&') return String(A ?? '') + String(B ?? '');
         if (['=', '<>', '<', '>', '<=', '>='].includes(ast.op)) {
-          const a = typeof A === 'string' ? A : toNum(A), b = typeof B === 'string' ? B : toNum(B);
+          const a = typeof A === 'string' ? A.toUpperCase() : toNum(A), b = typeof B === 'string' ? B.toUpperCase() : toNum(B);
           switch (ast.op) {
             case '=': return a === b;
             case '<>': return a !== b;
@@ -408,6 +593,13 @@
     });
   }
 
+  // Tidy a typed formula the way Excel does: capitals, and any closing brackets you left off.
+  function tidy(text) {
+    let open = 0;
+    const out = text.split(/("[^"]*")/).map((s, i) => { if (i % 2) return s; for (const ch of s) open += ch === '(' ? 1 : ch === ')' ? -1 : 0; return s.toUpperCase(); }).join('');
+    return out + ')'.repeat(Math.max(0, open));
+  }
+
   // Tolerant reference scan for highlighting while the user is still typing.
   function scanRefs(text) {
     const out = [];
@@ -426,6 +618,6 @@
 
   Object.assign(MC, {
     FormulaError, err, isErr, colToIdx, idxToCol, addr, key, tokenize, parse, evaluate,
-    refsOf, literalsOf, namesOf, shiftFormula, scanRefs, toNum, FUNCTIONS,
+    refsOf, literalsOf, namesOf, shiftFormula, scanRefs, tidy, toNum, FUNCTIONS,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

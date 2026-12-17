@@ -10,9 +10,14 @@ Play it at **[vishinoo.github.io/modelcraft](https://vishinoo.github.io/modelcra
 
 - **Story mode.** An email arrives, your manager Dave teaches you the model, then you race.
   Beat all nine challengers and you play the champion.
+  Every rival has a reason for being the way they are, and you find it out by winning.
+  Put a fight off and they'll email you about it.
 - **The inbox.** Your mom, your landlord and his rats, two friends, a gym and a delivery
   driver all write between fights. A headhunter sends side quests about your own money.
-- **Daily challenge.** One new sheet a day, the same for everyone.
+  Mail is rationed by round, so you only hear more by winning.
+- **Pressure.** In a fight, a wrong formula hands your rival ten seconds.
+- **Daily challenge.** One new sheet a day, the same for everyone. A scheduled GitHub Action
+  builds it, checks every answer and publishes it (`scripts/daily.js`).
 - **Endless.** New companies and harder sheets until you stop.
 
 | Round | Rival | Model |
@@ -34,8 +39,10 @@ There is no spreadsheet library underneath. `public/engine.js` is a tokenizer,
 parser and evaluator for Excel-style formulas:
 
 - Cell and range references, including absolute and mixed (`$B$3`, `E$2`, `C2:D2`)
-- Thirty functions, including the finance ones: `NPV`, `IRR`, `PMT`, `SUMPRODUCT`,
-  `IF`, `IFERROR`, `ROUND`
+- Over ninety functions, including `NPV`, `IRR`, `PMT`, `RATE`, `SUMPRODUCT`,
+  `SUMIFS`, `XLOOKUP`, `IF`, `IFERROR` and `ROUND`
+- Excel's keyboard: point with the arrow keys, F4 to lock, Ctrl+R and Ctrl+D to fill,
+  Alt+= for AutoSum, Ctrl+Enter, Ctrl+[ to trace. The Shortcuts button lists them all
 - Excel-style errors that propagate through dependent cells
 
 **It grades the way a modelling test does.** A cell is marked on its formula, not

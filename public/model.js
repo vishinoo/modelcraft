@@ -87,7 +87,27 @@
 
     const targets = [...cells.values()].filter((c) => c.kind === 'target').map((c) => c.key);
     const inputs = [...cells.values()].filter((c) => c.kind === 'input').map((c) => c.key);
-    return { def, cells, meta, nrows: rows.length, ncols, targets, inputs, rowOf };
+    return { def, cells, meta, nrows: rows.length, ncols, targets, inputs, rowOf, order: buildOrder(cells, targets) };
+  }
+
+  // The order a person would build in: a row comes up once the cells its first formula needs exist.
+  function buildOrder(cells, targets) {
+    const done = new Set(), rows = [];
+    const ready = (k, seen = new Set()) => {
+      const c = cells.get(k);
+      return refsOf(c.solAst || c.ast).every((p) => {
+        const d = key(p.r, p.c), x = cells.get(d);
+        if (!x || seen.has(d) || done.has(d)) return true;
+        if (x.kind === 'target') return false;
+        return x.kind !== 'given' || ready(d, seen.add(d));
+      });
+    };
+    while (done.size < targets.length) {
+      const k = targets.find((t) => !done.has(t) && ready(t)) || targets.find((t) => !done.has(t));
+      done.add(k);
+      if (!rows.includes(cells.get(k).r)) rows.push(cells.get(k).r);
+    }
+    return rows.flatMap((r) => targets.filter((t) => cells.get(t).r === r));
   }
 
   // ---------- evaluation ----------
@@ -126,6 +146,7 @@
         memo.set(k, VISITING);
         v = evaluate(astFor(cell), get);
       }
+      if (v === null && (cell.kind === 'given' || mode !== 'display' || (user && user.has(k)))) v = 0; // a link to a blank cell reads 0
       memo.set(k, v);
       return v;
     }
@@ -143,11 +164,12 @@
   // Returns { text, ast?, value?, kind: 'formula'|'number'|'text' } or throws FormulaError.
   function readEntry(text) {
     const t = text.trim();
-    if (t.startsWith('=')) return { text: t, ast: parse(t), kind: 'formula' };
+    if (t.startsWith('=')) return { text: MC.tidy(t), ast: parse(t), kind: 'formula' };
     const cleaned = t.replace(/[$,\s]/g, '');
     const pct = /%$/.test(cleaned);
     const n = Number(pct ? cleaned.slice(0, -1) : cleaned);
     if (cleaned !== '' && !isNaN(n)) return { text: t, value: pct ? n / 100 : n, kind: 'number' };
+    if (/^[+-]./.test(t)) return readEntry('=' + t); // +B4*B5 is a formula in Excel too
     return { text: t, value: t, kind: 'text' };
   }
 
@@ -291,6 +313,14 @@
       }
     }
     if (baseOk && trialsOk) return Object.assign(res, { ok: true, status: 'ok', title: 'Correct' });
+
+    // Right apart from the rounding the row asks for?
+    if (/\bROUND\(/.test(cell.sol) && typeof u0 === 'number') {
+      const test = { t: 'fn', name: 'ROUND', args: [ast, { t: 'num', v: 0 }] };
+      if ([undefined, ...trials].every((o) => close(valueOf(sheet, k, { ...opts, testAst: test, overrides: o }), valueOf(sheet, k, { mode: 'ref', overrides: o })))) {
+        return Object.assign(res, { status: 'wrong', title: 'Needs rounding', issues: ['The maths is right, but this row counts whole things. Wrap your formula in ROUND(…, 0).'] });
+      }
+    }
 
     res.status = baseOk ? 'fragile' : 'wrong';
     res.title = baseOk ? 'Right number, wrong wiring' : 'Wrong result';

@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node start.js",
-    "test": "node test/levels.test.js"
+    "test": "node test/levels.test.js && node test/models.test.js && node test/daily.test.js",
+    "daily": "node scripts/daily.js"
   }
 }

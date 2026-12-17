@@ -108,9 +108,9 @@
         brief: `${name} has $${(cash0 / 1e6).toFixed(2)}m in the bank and unlimited confidence. Model ${n} months of customers, revenue and costs, ` +
           'roll the cash balance forward, and work out how many months of runway are left.',
         learn: [
-          'Customers roll forward: start + new − churned. Next month starts where this one ended.',
+          'Customers roll forward: start + new − lost. Next month starts where this one ended. People come in whole numbers, so ROUND the ones you lose.',
           'Burn is the monthly operating loss. Cash at month end = cash at start + operating profit (a loss lowers it).',
-          'Runway = cash left ÷ average monthly burn. CAC = total marketing spend ÷ total new customers.',
+          'Runway = cash left ÷ average monthly burn. CAC = total marketing spend ÷ total new customers. Lifetime value = monthly gross profit per customer ÷ churn.',
         ],
         rows: [
           { cols },
@@ -125,7 +125,7 @@
           { sec: 'Customers' },
           { k: 'bop', l: 'Customers at start of month', f: 'n', v: [c0, ...rep(n - 1, '?{eop<}')],
             hint: 'Last month’s ending customers.' },
-          { k: 'lost', l: 'Customers lost to churn', f: 'n', v: rep(n, '?{bop}*{churn}'), hint: 'Customers at start × churn rate.' },
+          { k: 'lost', l: 'Customers lost (whole people)', f: 'n', v: rep(n, '?ROUND({bop}*{churn},0)'), hint: 'ROUND(customers at start × churn, 0). Nobody can lose 0.8 of a customer.' },
           { k: 'eop', l: 'Customers at end of month', f: 'n', b: true, v: rep(n, '?{bop}+{newc}-{lost}'), hint: 'Start + new − lost.' },
           { sec: 'Monthly P&L' },
           { k: 'rev', l: 'Revenue', f: 'n', b: true, v: rep(n, '?{eop}*{arpu}'), hint: 'Customers at end of month × revenue per customer.' },
@@ -144,6 +144,8 @@
           { k: 'runway', l: 'Runway (months)', f: 'r2', b: true, v: [`?{ce@${L}}/{burn}`], hint: 'Cash at the end of the last month ÷ average monthly burn.' },
           { k: 'cac', l: 'Customer acquisition cost', f: 'n', v: [`?SUM({mkt@B}:{mkt@${L}})/SUM({newc@B}:{newc@${L}})`],
             hint: 'Total marketing spend ÷ total new customers. Two SUMs.' },
+          { k: 'ltv', l: 'Customer lifetime value', f: 'n', v: [`?{arpu@${L}}*{gm@${L}}/{churn@${L}}`], hint: 'Last month: revenue per customer × gross margin ÷ churn.' },
+          { k: 'ratio', l: 'Lifetime value / acquisition cost', f: 'x', b: true, v: ['?{ltv}/{cac}'], hint: 'Lifetime value ÷ customer acquisition cost. Investors like to see 3x or more.' },
         ],
       },
       ok: (v) => v('op').every((x) => x < -5000) && v('runway')[0] > 5 && v('runway')[0] < 40,
@@ -166,6 +168,7 @@
           'Closing balance = opening + gain − fee − spending. Next year opens where this one closed.',
           'Spending rises with inflation every year.',
           'Real value = closing balance ÷ price level. It tells you what the money can still buy.',
+          'An average return compounds: growth of $1 ^ (1 ÷ years) − 1. A plain AVERAGE gives the wrong answer.',
         ],
         rows: [
           { cols: Array.from({ length: n }, (_, i) => `${Y + i}`) },
@@ -179,11 +182,14 @@
           { k: 'fee', l: 'Fee paid', opt: true, v: rep(n, '?{o}*{feep}'), hint: 'Opening balance × managers’ fee.' },
           { k: 'sp', l: 'Family spending', v: [spend, ...rep(n - 1, '?{sp<}*(1+{inf})')], hint: 'Last year’s spending × (1 + this year’s inflation).' },
           { k: 'c', l: 'Closing balance', b: true, v: rep(n, '?{o}+{gain}-{fee}-{sp}'), hint: 'Opening + gain − fee − spending.' },
+          { k: 'gidx', l: 'Growth of $1 invested', f: 'r4', v: ['?1+{ret}', ...rep(n - 1, '?{gidx<}*(1+{ret})')], hint: 'First year: 1 + return. After that: last year’s figure × (1 + return).' },
           { sec: 'After inflation' },
           { k: 'idx', l: 'Price level (start = 1)', f: 'r4', opt: true, v: ['?1+{inf}', ...rep(n - 1, '?{idx<}*(1+{inf})')], hint: 'First year: 1 + inflation. After that: last year’s level × (1 + inflation).' },
           { k: 'real', l: 'What it can still buy', b: true, v: rep(n, '?{c}/{idx}'), hint: 'Closing balance ÷ price level.' },
           { cols: ['Value'] },
           { sec: 'Is it all gone?' },
+          { k: 'yrs', l: 'Years', f: 'n', fixed: true, v: [n] },
+          { k: 'avg', l: 'Average return per year, compounded', f: '%', v: ['?{gidx@F}^(1/{yrs})-1'], hint: 'Final growth of $1 ^ (1 ÷ years) − 1. AVERAGE overstates it because losses compound too.' },
           { k: 'fees', l: 'Total fees paid', v: ['?SUM({fee@B}:{fee@F})'], hint: 'SUM of the fee row.' },
           { k: 'chg', l: 'Real change over five years', f: '%', v: ['?{real@F}/{o@B}-1'], hint: 'Last year’s real value ÷ first opening balance − 1.' },
           { k: 'left', l: 'Years of spending left', f: 'r2', b: true, v: ['?{c@F}/{sp@F}'], hint: 'Last closing balance ÷ last year’s spending.' },
@@ -216,6 +222,7 @@
     const tdebt = rnd(te * r.float(0.8, 3), 10), tcash = rnd(te * r.float(0.1, 0.5), 5), tsh = r.step(40, 250, 5);
     const mid = ((te * med(evx) - tdebt + tcash) / tsh + (tni * med(pe)) / tsh) / 2;
     const cur = Math.max(2, rnd(mid * r.float(0.72, 1.3), 0.25));
+    const opt = Math.max(1, rnd(tsh * r.float(0.03, 0.1), 0.5)), strike = Math.max(1, rnd(cur * r.float(0.45, 0.85), 0.25));
     const pN = `p${n}`;
     return {
       def: {
@@ -228,6 +235,7 @@
           'Market cap = share price × shares. Enterprise value = market cap + debt − cash.',
           'EV multiples (EV / EBITDA) pair with EBITDA; equity multiples (P / E) pair with net income.',
           'From implied EV, subtract debt and add cash to reach equity value.',
+          'Diluted shares (treasury stock method) = shares + options × (1 − strike ÷ share price), and never less than 0 extra.',
           'Upside = implied price ÷ current price − 1.',
         ],
         colKeys: { price: 'B', sh: 'C', mcap: 'D', debt: 'E', cash: 'F', ev: 'G', ebitda: 'H', ni: 'I', evx: 'J', pe: 'K' },
@@ -252,13 +260,16 @@
           { k: 'tcash', l: 'Cash', f: '$', v: [tcash] },
           { k: 'tsh', l: 'Shares (m)', f: 'n', v: [tsh] },
           { k: 'cur', l: 'Current share price', f: 'px', v: [cur] },
+          { k: 'opt', l: 'Staff options (m)', f: 'r2', v: [opt] },
+          { k: 'strike', l: 'Option strike price', f: 'px', v: [strike] },
           { sec: 'Implied valuation' },
-          { k: 'iev', l: 'Implied EV at median EV / EBITDA', f: '$', v: ['?{te}*[evx@med]'], hint: 'EBITDA × median EV / EBITDA.' },
+          { k: 'dil', l: 'Diluted shares (m)', f: 'r2', v: ['?{tsh}+MAX({opt}*(1-{strike}/{cur}),0)'], hint: 'Shares + MAX(options × (1 − strike ÷ current share price), 0). The cash from the strike price buys some of the shares back.' },
+          { k: 'iev', l: 'Implied EV', f: '$', v: ['?{te}*[evx@med]'], hint: 'EBITDA × median EV / EBITDA.' },
           { k: 'ieq', l: 'Implied equity value', f: '$', v: ['?{iev}-{tdebt}+{tcash}'], hint: 'Implied EV − debt + cash.' },
-          { k: 'px1', l: 'Price per share from EV / EBITDA', f: 'px', v: ['?{ieq}/{tsh}'], hint: 'Implied equity value ÷ shares.' },
-          { k: 'px2', l: 'Price per share from P / E', f: 'px', v: ['?{tni}*[pe@med]/{tsh}'], hint: 'Net income × median P / E gives equity value. Divide by shares.' },
+          { k: 'px1', l: 'Price from EV / EBITDA', f: 'px', v: ['?{ieq}/{dil}'], hint: 'Implied equity value ÷ diluted shares.' },
+          { k: 'px2', l: 'Price from P / E', f: 'px', v: ['?{tni}*[pe@med]/{dil}'], hint: 'Net income × median P / E gives equity value. Divide by diluted shares.' },
           { k: 'mid', l: 'Midpoint price', f: 'px', b: true, v: ['?AVERAGE({px1},{px2})'], hint: 'Average of the two implied prices.' },
-          { k: 'up', l: 'Upside / (downside) to current price', f: '%', b: true, v: ['?{mid}/{cur}-1'], hint: 'Midpoint ÷ current price − 1.' },
+          { k: 'up', l: 'Upside / (downside)', f: '%', b: true, v: ['?{mid}/{cur}-1'], hint: 'Midpoint ÷ current price − 1.' },
         ],
       },
       ok: (v) => v('px1')[0] > 1 && v('px2')[0] > 1,
@@ -289,6 +300,7 @@
           'Mandatory amortisation is a fixed % of the original loan, but never more than what is left (MIN).',
           'The cash sweep uses a share of the cash left after mandatory payments (never below zero, so MAX), capped at the remaining debt.',
           'Leverage = debt ÷ EBITDA. Coverage = EBITDA ÷ interest. IF(test, 1, 0) turns a covenant test into a flag.',
+          'Cushion = 1 − closing debt ÷ (maximum leverage × EBITDA): how far EBITDA can fall before the covenant breaks.',
         ],
         rows: [
           { cols: ['Value'] },
@@ -297,7 +309,7 @@
           { k: 'lev', l: 'Opening leverage (debt / EBITDA)', f: 'x2', v: [lev] },
           { k: 'tdebt', l: 'Term loan at close', b: true, v: ['?{e0}*{lev}'], hint: 'LTM EBITDA × opening leverage.' },
           { k: 'rate', l: 'Interest rate', f: '%', v: [rate] },
-          { k: 'amort', l: 'Mandatory amortisation (% of original loan per year)', f: '%', v: [amort] },
+          { k: 'amort', l: 'Yearly amortisation (% of first loan)', f: '%', v: [amort] },
           { k: 'swp', l: 'Excess cash flow sweep', f: '%', v: [swp] },
           { k: 'tax', l: 'Tax rate', f: '%', v: [tax] },
           { cols: ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5'] },
@@ -320,13 +332,14 @@
           { k: 'levr', l: 'Leverage (closing debt / EBITDA)', f: 'x2', v: rep(5, '?{ed}/{ebitda}'), hint: 'Closing debt ÷ EBITDA.' },
           { k: 'icr', l: 'Interest coverage (EBITDA / interest)', f: 'x', opt: true, v: rep(5, '?{ebitda}/{int}'), hint: 'EBITDA ÷ interest expense.' },
           { k: 'pass', l: 'Covenant met? (1 = yes, 0 = breach)', f: 'n', v: rep(5, '?IF({levr}<={maxlev},1,0)'), hint: 'IF(leverage <= covenant maximum, 1, 0).' },
+          { k: 'cush', l: 'EBITDA cushion before a breach', f: '%', v: rep(5, '?1-{ed}/({maxlev}*{ebitda})'), hint: 'How far EBITDA can fall before leverage hits the limit: 1 − closing debt ÷ (maximum leverage × EBITDA). Negative means it already has.' },
           { cols: ['Value'] },
           { sec: 'Summary' },
           { k: 'repaid', l: 'Debt repaid over five years', v: ['?{tdebt}-{ed@F}'], hint: 'Term loan at close − Year 5 closing debt.' },
           { k: 'pctrep', l: 'Share of the term loan repaid', f: '%', b: true, v: ['?{repaid}/{tdebt}'], hint: 'Debt repaid ÷ term loan at close.' },
         ],
       },
-      ok: (v) => v('fcf').every((x) => x > 1) && v('ed').every((x) => x > 0),
+      ok: (v) => v('fcf').every((x) => x > 1) && v('ed').every((x) => x > 0) && v('tx').every((x) => x > 0),
     };
   };
 
@@ -335,7 +348,7 @@
     const name = company(r, sector);
     const Y = o.year || 2026;
     const gordon = r.chance(0.5);
-    const rf = r.step(0.03, 0.05, 0.0025), beta = r.step(0.8, 1.5, 0.05), erp = r.step(0.045, 0.065, 0.0025);
+    const rf = r.step(0.03, 0.05, 0.0025), bu = r.step(0.7, 1.15, 0.05), erp = r.step(0.045, 0.065, 0.0025);
     const kd = r.step(0.05, 0.08, 0.0025), tax = r.step(0.21, 0.27, 0.01), wd = r.step(0.15, 0.4, 0.05);
     const tg = r.step(0.015, 0.03, 0.0025), exitx = r.step(7, 12, 0.5);
     let rev = r.step(400, 2000, 10); const rev0 = rev;
@@ -359,7 +372,8 @@
         brief: `Value ${name} from the ground up. Build the discount rate (CAPM, after-tax debt, weights), turn five years of forecasts into free cash flow, ` +
           `discount it, add a terminal value using ${gordon ? 'the Gordon growth method' : 'an exit multiple'}, and walk from enterprise value to a share price.`,
         learn: [
-          'Cost of equity = risk-free rate + beta × equity risk premium. After-tax cost of debt = cost of debt × (1 − tax).',
+          'Debt makes shares riskier: levered beta = asset beta × (1 + (1 − tax) × D/E), where D/E = debt weight ÷ (1 − debt weight).',
+          'Cost of equity = risk-free rate + levered beta × equity risk premium. After-tax cost of debt = cost of debt × (1 − tax).',
           'WACC = (1 − debt weight) × cost of equity + debt weight × after-tax cost of debt.',
           'Unlevered FCF = EBIT × (1 − tax) + D&A − capex − increase in NWC. Discount factor = 1 ÷ (1 + WACC) ^ year.',
           gordon ? 'Gordon growth terminal value = final FCF × (1 + g) ÷ (WACC − g).' : 'Exit multiple terminal value = final-year EBITDA × exit multiple.',
@@ -368,13 +382,14 @@
           { cols: ['Value'] },
           { sec: 'Discount rate' },
           { k: 'rf', l: 'Risk-free rate', f: '%', v: [rf] },
-          { k: 'beta', l: 'Levered beta', f: 'r2', v: [beta] },
           { k: 'erp', l: 'Equity risk premium', f: '%', v: [erp] },
-          { k: 'ke', l: 'Cost of equity', f: '%', b: true, v: ['?{rf}+{beta}*{erp}'], hint: 'Risk-free rate + beta × equity risk premium.' },
+          { k: 'bu', l: 'Asset beta (as if no debt)', f: 'r2', v: [bu] },
           { k: 'kd', l: 'Pre-tax cost of debt', f: '%', v: [kd] },
           { k: 'tax', l: 'Tax rate', f: '%', v: [tax] },
-          { k: 'kdat', l: 'After-tax cost of debt', f: '%', v: ['?{kd}*(1-{tax})'], hint: 'Cost of debt × (1 − tax rate).' },
           { k: 'wd', l: 'Debt / total capital', f: '%', v: [wd] },
+          { k: 'beta', l: 'Levered beta', f: 'r2', v: ['?{bu}*(1+(1-{tax})*{wd}/(1-{wd}))'], hint: 'Asset beta × (1 + (1 − tax) × debt weight ÷ (1 − debt weight)).' },
+          { k: 'ke', l: 'Cost of equity', f: '%', b: true, v: ['?{rf}+{beta}*{erp}'], hint: 'Risk-free rate + levered beta × equity risk premium.' },
+          { k: 'kdat', l: 'After-tax cost of debt', f: '%', v: ['?{kd}*(1-{tax})'], hint: 'Cost of debt × (1 − tax rate).' },
           { k: 'wacc', l: 'WACC', f: '%', b: true, v: ['?(1-{wd})*{ke}+{wd}*{kdat}'], hint: '(1 − debt weight) × cost of equity + debt weight × after-tax cost of debt.' },
           gordon ? { k: 'tg', l: 'Terminal growth rate', f: '%', v: [tg] } : { k: 'exitx', l: 'Exit multiple (EV / EBITDA)', f: 'x', v: [exitx] },
           { k: 'nd', l: 'Net debt', v: [nd] },
@@ -403,9 +418,12 @@
           { k: 'eqv', l: 'Equity value', v: ['?{ev}-{nd}'], hint: 'Enterprise value − net debt.' },
           { k: 'pxs', l: 'Implied share price', f: 'px', b: true, v: ['?{eqv}/{sh}'], hint: 'Equity value ÷ shares.' },
           { k: 'tvp', l: 'Terminal value as % of EV', f: '%', v: ['?{pvtv}/{ev}'], hint: 'PV of terminal value ÷ enterprise value.' },
+          gordon
+            ? { k: 'imp', l: 'Cross-check: implied exit multiple', f: 'x', v: ['?{tv}/({ebit@F}+{da@F})'], hint: 'Terminal value ÷ final-year EBITDA. EBITDA = EBIT + D&A.' }
+            : { k: 'imp', l: 'Cross-check: implied growth rate', f: '%', v: ['?({tv}*{wacc}-{ufcf@F})/({tv}+{ufcf@F})'], hint: 'Solve the Gordon formula for g: (TV × WACC − final FCF) ÷ (TV + final FCF).' },
         ],
       },
-      ok: (v) => v('pxs')[0] > 1 && v('tvp')[0] > 0.45 && v('tvp')[0] < 0.9 && v('ufcf').every((x) => x > 0),
+      ok: (v) => v('pxs')[0] > 1 && v('tvp')[0] > 0.45 && v('tvp')[0] < 0.9 && v('ufcf').every((x) => x > 0) && v('wacc')[0] < 0.14 && (gordon ? v('wacc')[0] - tg > 0.04 && v('imp')[0] > 4 && v('imp')[0] < 18 : v('imp')[0] > -0.02 && v('imp')[0] < 0.07),
     };
   };
 
@@ -452,6 +470,7 @@
           { sec: 'Purchase price and funding' },
           { k: 'offer', l: 'Offer price per share', f: 'px', v: ['?{tpx}*(1+{prem})'], hint: 'Target share price × (1 + premium).' },
           { k: 'peq', l: 'Purchase equity value', b: true, v: ['?{offer}*{tsh}'], hint: 'Offer price × target shares.' },
+          { k: 'pepaid', l: 'P / E paid', f: 'x', v: ['?{peq}/{tni}'], hint: 'Purchase equity value ÷ target net income.' },
           { k: 'stock', l: 'Paid in acquirer stock', v: ['?{peq}*{pstock}'], hint: 'Purchase equity value × % paid in stock.' },
           { k: 'newsh', l: 'New acquirer shares issued (m)', f: 'n', v: ['?{stock}/{apx}'], hint: 'Stock consideration ÷ acquirer share price.' },
           { k: 'debt', l: 'Funded with new debt', v: ['?{peq}-{stock}'], hint: 'Purchase equity value − stock consideration.' },
@@ -460,10 +479,11 @@
           { k: 'synat', l: 'After-tax synergies', opt: true, v: ['?{syn}*(1-{tax})'], hint: 'Synergies × (1 − tax).' },
           { k: 'pfni', l: 'Pro forma net income', b: true, v: ['?{ani}+{tni}+{synat}-{intat}'], hint: 'Acquirer NI + target NI + after-tax synergies − after-tax interest.' },
           { k: 'pfsh', l: 'Pro forma shares (m)', f: 'n', v: ['?{ash}+{newsh}'], hint: 'Acquirer shares + new shares issued.' },
+          { k: 'own', l: 'Share owned by target holders', f: '%', v: ['?{newsh}/{pfsh}'], hint: 'New shares issued ÷ pro forma shares.' },
           { k: 'aeps', l: 'Acquirer standalone EPS', f: 'px', opt: true, v: ['?{ani}/{ash}'], hint: 'Acquirer net income ÷ acquirer shares.' },
           { k: 'pfeps', l: 'Pro forma EPS', f: 'px', b: true, v: ['?{pfni}/{pfsh}'], hint: 'Pro forma net income ÷ pro forma shares.' },
           { k: 'acc', l: 'Accretion / (dilution)', f: '%', b: true, v: ['?{pfeps}/{aeps}-1'], hint: 'Pro forma EPS ÷ standalone EPS − 1.' },
-          { k: 'be', l: 'Pre-tax synergies needed to break even', v: ['?({aeps}*{pfsh}-{ani}-{tni}+{intat})/(1-{tax})'],
+          { k: 'be', l: 'Pre-tax synergies to break even', v: ['?({aeps}*{pfsh}-{ani}-{tni}+{intat})/(1-{tax})'],
             hint: 'Find the synergies that make pro forma EPS equal standalone EPS: (standalone EPS × pro forma shares − acquirer NI − target NI + after-tax interest) ÷ (1 − tax).' },
         ],
       },
@@ -493,6 +513,7 @@
           'Interest on each layer is charged on what is owed at the start of the year. The notes never amortise.',
           'Only the senior debt is swept: paydown = MIN(free cash flow, opening senior debt).',
           'Exit equity = exit EV − senior debt − notes. IRR = MOIC ^ (1 ÷ years) − 1.',
+          'The gain splits into EBITDA growth, a change in multiple and debt paid down, less the fees.',
         ],
         rows: [
           { cols: ['Value'] },
@@ -536,9 +557,14 @@
           { k: 'xeq', l: 'Exit equity value', v: ['?{xev}-{xnd}'], hint: 'Exit EV − debt at exit.' },
           { k: 'moic', l: 'MOIC', f: 'x2', b: true, v: ['?{xeq}/{speq}'], hint: 'Exit equity ÷ sponsor equity.' },
           { k: 'irr', l: 'IRR', f: '%', b: true, v: ['?{moic}^(1/{hold})-1'], hint: 'MOIC ^ (1 ÷ holding period) − 1.' },
+          { sec: 'Where the money came from' },
+          { k: 'vg', l: 'From EBITDA growth', v: ['?({ebitda@F}-{e0})*{entx}'], hint: '(Year 5 EBITDA − LTM EBITDA) × entry multiple.' },
+          { k: 'vm', l: 'From a change in multiple', v: ['?({exitx}-{entx})*{ebitda@F}'], hint: '(Exit multiple − entry multiple) × Year 5 EBITDA. Zero if the multiple didn’t move.' },
+          { k: 'vd', l: 'From paying down debt', v: ['?{sdebt}+{notes}-{xnd}'], hint: 'Senior debt raised + notes raised − debt at exit.' },
+          { k: 'vc', l: 'Check: adds up to the gain (0)', f: 'chk', v: ['?{vg}+{vm}+{vd}-{fees}-({xeq}-{speq})'], hint: 'Growth + multiple + debt paydown − fees − (exit equity − sponsor equity). It must be zero.' },
         ],
       },
-      ok: (v) => v('speq')[0] > 10 && v('fcf').every((x) => x > 1) && v('irr')[0] > 0.05 && v('irr')[0] < 0.45,
+      ok: (v) => v('speq')[0] > 10 && v('ed').every((x) => x > 0) && v('tx').every((x) => x > 0) && v('fcf').every((x) => x > 1) && v('irr')[0] > 0.05 && v('irr')[0] < 0.45,
     };
   };
 
@@ -563,7 +589,7 @@
     return {
       def: {
         company: name,
-        module: 'Hedge fund',
+        module: 'The full model',
         title: `${name}: three-statement model`,
         brief: `The full ${name} model, linked: forecast the income statement, roll the balance sheet forward, build the cash flow statement` +
           `${divs ? ' (with dividends)' : ''}, and finish with a balance check of zero in every year.`,
@@ -712,7 +738,7 @@
         module: 'Hedge fund',
         title: `${name}: positions and fees`,
         brief: `${name} owns some shares (long) and has bet against others (short). Work out each position’s size and profit, the fund’s total exposure, ` +
-          'and what investors have left after the manager takes two and twenty.',
+          'and what investors have left after the manager’s two fees.',
         learn: [
           'A long makes money when the price rises. A short makes money when it falls. The +1 / −1 flag handles both.',
           'Gross exposure adds every position. Net exposure takes shorts away from longs.',
@@ -737,7 +763,7 @@
           { sec: 'Risk' },
           { k: 'gx', l: 'Gross exposure / fund value', f: '%', v: ['?[size@tot]/{nav}'], hint: 'Total size ÷ fund value at start.' },
           { k: 'nx', l: 'Net exposure / fund value', f: '%', v: ['?[net@tot]/{nav}'], hint: 'Total net exposure ÷ fund value at start.' },
-          { sec: 'Two and twenty' },
+          { sec: 'What the manager takes' },
           { k: 'mfee', l: 'Management fee charged', v: ['?{nav}*{mf}'], hint: 'Fund value at start × management fee.' },
           { k: 'pre', l: 'Value before performance fee', v: ['?{nav}+[pnl@tot]-{mfee}'], hint: 'Fund value at start + total profit − management fee charged.' },
           { k: 'pfee', l: 'Performance fee charged', v: ['?MAX({pre}-{hwm},0)*{pf}'], hint: 'Only the part above the high-water mark, never less than 0: MAX(value − mark, 0) × performance fee.' },
@@ -799,17 +825,32 @@
     const week = Math.floor(i / 7);
     return rng(`week:${week}`).shuffle(week < 5 ? KINDS.slice(0, 7) : KINDS)[((i % 7) + 7) % 7];
   }
-  const dailyCache = new Map();
-  function daily(ds) {
-    if (dailyCache.has(ds)) return dailyCache.get(ds);
+  // scripts/daily.js publishes one checked file per day; attempt > 0 gives it another model if the first is unsound.
+  function makeDaily(ds, attempt = 0) {
     const kind = dailyKind(ds);
     const year = +ds.slice(0, 4);
-    const def = generate(kind, `daily:${ds}`, { year, periods: 6, prebuilt: 0.3 });
+    const def = generate(kind, `daily:${ds}${attempt ? ':' + attempt : ''}`, { year, periods: 6, prebuilt: 0.3 });
     def.id = `daily-${ds}`;
     def.module = `Daily #${dayIndex(ds) + 1}`;
-    dailyCache.set(ds, def);
     return def;
   }
+  const dailyCache = new Map();
+  function daily(ds) {
+    if (!dailyCache.has(ds)) dailyCache.set(ds, makeDaily(ds));
+    return dailyCache.get(ds);
+  }
+  // Fetch the published model for a day. Offline, missing or slow: the browser builds its own.
+  const fetched = new Map();
+  function loadDaily(ds) {
+    if (!fetched.has(ds)) fetched.set(ds, (async () => {
+      try {
+        const res = await fetch(`daily/${ds}.json`, { signal: AbortSignal.timeout(2500) });
+        const def = res.ok && await res.json();
+        if (def && def.id === `daily-${ds}` && MC.buildLevel(def).targets.length) dailyCache.set(ds, def);
+      } catch (e) { /* use the built-in one */ }
+    })());
+    return fetched.get(ds);
+  }
 
-  Object.assign(MC, { rng, hashStr, todayStr, dayIndex, addDays, generate, daily, dailyKind, KINDS, KIND_NAMES, GEN });
+  Object.assign(MC, { rng, hashStr, todayStr, dayIndex, addDays, generate, daily, makeDaily, loadDaily, dailyKind, KINDS, KIND_NAMES, GEN });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

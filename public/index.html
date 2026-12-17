@@ -35,14 +35,19 @@
         <div class="toolbar">
           <button class="tbtn" id="fillR" type="button" title="Ctrl R">Fill right</button>
           <button class="tbtn" id="fillD" type="button" title="Ctrl D">Fill down</button>
+          <button class="tbtn" id="sumBtn" type="button" title="Alt =">Sum</button>
+          <button class="tbtn" id="lockBtn" type="button" title="F4">Lock $</button>
           <button class="tbtn" id="undoBtn" type="button" title="Ctrl Z">Undo</button>
           <button class="tbtn" id="redoBtn" type="button" title="Ctrl Y">Redo</button>
+          <button class="tbtn" id="keysBtn" type="button" title="Ctrl /">Shortcuts</button>
           <button class="tbtn" id="restartBtn" type="button">Restart</button>
         </div>
         <div class="gridwrap" id="gridWrap" tabindex="0" aria-label="Spreadsheet">
           <div class="ghost" id="ghost" hidden></div>
           <div class="pointer" id="pointer" hidden></div>
           <table class="grid" id="grid"></table>
+          <div class="ants" id="ants" hidden></div>
+          <div class="fillhandle" id="fillHandle" title="Drag to fill" hidden></div>
           <input id="cellEditor" class="cell-editor" spellcheck="false" autocomplete="off" hidden aria-label="Cell editor">
         </div>
       </section>
@@ -63,6 +68,7 @@
   <div class="notifs" id="notifs" aria-live="polite"></div>
   <div class="vs" id="vs" hidden></div>
   <dialog id="introDlg" class="dlg"></dialog>
+  <dialog id="keysDlg" class="dlg" aria-label="Excel shortcuts"></dialog>
   <dialog id="doneDlg" class="dlg"></dialog>
   <dialog id="sceneDlg" class="scene" aria-label="Cutscene"></dialog>
   <div class="toast" id="toast" role="status"></div>
@@ -75,6 +81,7 @@
   <script src="training.js"></script>
   <script src="inbox.js"></script>
   <script src="story.js"></script>
+  <script src="lore.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
