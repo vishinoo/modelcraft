@@ -1,0 +1,36 @@
+name: Daily model
+on:
+  schedule:
+    - cron: '17 8 * * *' # every day, 08:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: write # commit the new model
+  actions: write # start the Pages workflow
+concurrency:
+  group: daily-model
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/daily.js
+      - run: npm test
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add public/daily
+          if git diff --cached --quiet; then echo "Nothing new today"; exit 0; fi
+          # The owner's no-reply address, so the daily commit counts on their contribution graph.
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          git commit -m "Add daily model for $(git diff --cached --name-only | tail -1 | xargs basename -s .json)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # A push made with this token does not start other workflows, so ask for the deploy.
+          gh workflow run pages.yml --ref main

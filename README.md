@@ -1,12 +1,32 @@
-# Modelcraft
+<p align="center"><img src="public/assets/logo.png" width="520" alt="Modelcraft"></p>
 
-**A pixel-art game about building financial models.** You've just been hired as an
-analyst at Silvergirl & Co. Nine finance masters want its clients, and every dispute
-is settled the same way: same model, same numbers, first correct spreadsheet wins.
+<p align="center">
+  <b>A pixel-art game that teaches you financial modeling.</b><br>
+  Learn each model one formula at a time, then race ten finance rivals to build it.
+</p>
 
-Play it at **[vishinoo.github.io/modelcraft](https://vishinoo.github.io/modelcraft/)**.
+<h3 align="center"><a href="https://vishinoo.github.io/modelcraft/">▶ Play it free in your browser</a></h3>
 
-![Modelcraft](public/assets/logo.png)
+<p align="center">
+  <a href="https://github.com/vishinoo/modelcraft/actions/workflows/pages.yml"><img src="https://github.com/vishinoo/modelcraft/actions/workflows/pages.yml/badge.svg" alt="Site status"></a>
+  <a href="https://github.com/vishinoo/modelcraft/actions/workflows/daily.yml"><img src="https://github.com/vishinoo/modelcraft/actions/workflows/daily.yml/badge.svg" alt="Daily model status"></a>
+</p>
+
+<p align="center"><img src="docs/demo.gif" width="800" alt="Typing a revenue formula, getting a typed number rejected, then racing Margo and beating Preston"></p>
+
+You've just been hired as an analyst at Silvergirl & Co., and you've never built a model.
+Nine finance masters want the firm's clients, and every dispute is settled the same way:
+same model, same numbers, first correct spreadsheet wins.
+
+## What it looks like
+
+| Learn it with Dave | Race a rival to build it |
+|---|---|
+| ![A lesson on discount factors, with Dave explaining the formula](docs/learn.png) | ![A race against Covenant Carl on a debt schedule](docs/race.png) |
+| **Find out who you're up against** | **Keep them waiting and they email you** |
+| ![Dr. Groth shouting in front of whiteboards that say TV](docs/story.png) | ![An inbox with a taunt from Dr. Groth about the time value of your reply](docs/desk.png) |
+
+## How it works
 
 - **Story mode.** An email arrives, your manager Dave teaches you the model, then you race.
   Beat all nine challengers and you play the champion.
@@ -19,6 +39,10 @@ Play it at **[vishinoo.github.io/modelcraft](https://vishinoo.github.io/modelcra
 - **Daily challenge.** One new sheet a day, the same for everyone. A scheduled GitHub Action
   builds it, checks every answer and publishes it (`scripts/daily.js`).
 - **Endless.** New companies and harder sheets until you stop.
+
+## Ten rivals, ten models
+
+<p align="center"><img src="docs/rivals.png" width="800" alt="The ten rivals and the model each one teaches. The champion is a silhouette."></p>
 
 | Round | Rival | Model |
 |---|---|---|
