@@ -1,0 +1,3 @@
+I made a retro game that teaches you financial modeling. Your manager walks you through each model one formula at a time, then you race ten finance rivals to build it: trading comps, debt schedules, a DCF, an LBO, all the way up to a full three-statement model.
+
+Play it free in your browser: https://vishinoo.github.io/modelcraft/

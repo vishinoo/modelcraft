@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>director</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#0b0a10}
+#game{position:absolute;left:0;top:0;width:1280px;height:600px;border:0;transform:scale(1.5);transform-origin:0 0}
+#strip{position:absolute;left:0;top:900px;width:1920px;height:180px;background:#0b0a10;border-top:6px solid #f7f3e8;display:flex;align-items:center;gap:40px;padding:0 48px;color:#f7f3e8}
+#num{font:56px/104px var(--px);width:104px;height:104px;text-align:center;background:#c9352c;border:6px solid #f7f3e8;text-indent:6px;flex:none;line-height:98px}
+#strip h2{font:400 34px/1.2 var(--px);color:#f2b632;margin:0 0 12px}#strip p{font:52px/1 var(--tx);margin:0}
+.full{position:absolute;inset:0;overflow:hidden}
+.full canvas{position:absolute}
+.box{position:absolute;left:120px;right:120px;bottom:60px;background:#0b0a10;border:8px solid #f7f3e8;padding:44px 56px;color:#f7f3e8}
+.tag{position:absolute;left:40px;top:-44px;background:#c9352c;border:6px solid #f7f3e8;font:26px/1 var(--px);padding:16px 22px}
+.box p{min-height:151px;font:400 52px/1.45 var(--px);margin:0}
+#rivals{background:#35587c}
+#rivals h2{position:absolute;left:0;right:0;top:78px;text-align:center;color:#fff;font:400 50px/1.4 var(--px);text-shadow:6px 6px 0 #0b0a10;margin:0}
+#cards{position:absolute;left:100px;top:236px;display:grid;grid-template-columns:repeat(5,320px);gap:36px 30px}
+.card{border:8px solid #0b0a10;background:#0b0a10;box-shadow:10px 10px 0 rgba(11,10,16,.5);height:352px;text-align:center;color:#fff}
+.card img{display:block;width:304px;height:236px;object-fit:cover;object-position:50% 20%;image-rendering:pixelated}
+.card b{display:grid;place-items:center;height:100px;font:400 22px/1.4 var(--px)}
+#brand img.logo,#end img.logo{position:absolute;image-rendering:pixelated}
+.line{position:absolute;left:0;right:0;text-align:center;color:#fff;font:400 44px/1.4 var(--px);margin:0;text-shadow:6px 6px 0 #0b0a10}
+.plate{position:absolute;left:50%;transform:translateX(-50%);background:#0b0a10;border:8px solid #f7f3e8;color:#fff;font:400 40px/1.4 var(--px);padding:26px 40px;white-space:nowrap}
+#flash{background:#fff}
+</style>
+<iframe id="game" src="about:blank"></iframe>
+<div id="strip"><div id="num"></div><div><h2></h2><p></p></div></div>
+<div class="full" id="hook"><canvas id="hc" width="256" height="144" style="width:2048px;height:1152px;left:-64px;top:0"></canvas><div class="box"><span class="tag">VICTOR LEDGER, YOUR CFO</span><p></p></div></div>
+<div class="full" id="rivals"><h2></h2><div id="cards"></div></div>
+<div class="full" id="brand"><canvas id="bc" width="256" height="144" style="width:2048px;height:1152px;left:-64px;top:0"></canvas><img class="logo" src="/assets/logo.png"><div class="plate" style="top:860px">A pixel-art game about financial modeling</div></div>
+<div class="full" id="end"><canvas id="ec" width="256" height="144" style="width:2048px;height:1152px;left:-64px;top:0"></canvas><div class="box" id="q" style="text-align:center;left:-8px;right:-8px;bottom:-8px;padding:72px 0 92px"><p style="font-size:64px;min-height:0;line-height:100px">CAN YOU KEEP YOUR DESK?</p></div><img class="logo" src="/assets/logo.png"><div class="plate" id="url" style="top:800px;text-align:center"><span style="color:#f2b632">Play free in your browser</span><br>vishinoo.github.io/modelcraft</div></div>
+<div class="full" id="flash"></div>
+<script src="/engine.js"></script><script src="/model.js"></script><script src="/gen.js"></script><script src="/pixel.js"></script><script src="/training.js"></script><script src="/inbox.js"></script><script src="/story.js"></script>
+<script>
+const $=(s)=>document.querySelector(s),B=12;
+const CAP=[[28,1,'LEARN','Dave teaches you each model, one cell at a time.'],[40,2,'RACE','Same model, same numbers, two keyboards.'],[46,2,'TYPE REAL FORMULAS','Every correct cell hits your rival.'],[56,2,'DON’T LET THEM CATCH UP','Every cell they finish hits you.'],[60,2,'WIN','First correct sheet keeps the client.'],[64,3,'CHECK YOUR INBOX','Your landlord is losing a war with the rats.'],[71,3,'RIDE WITH COLT','His side quests teach you about your own money.']];
+const st=(k,n)=>Math.min(1,Math.max(0,Math.floor(k*n)/n));
+function setup(){
+  $('#cards').innerHTML=MC.story.bosses.map((b,i)=>`<div class="card"><img src="${MC.spriteUrl(b.id,i===9?'idle':'smug',true,i!==9)}" style="${i===9?'filter:brightness(0) drop-shadow(0 0 0 #000)':''}"><b>${i===9?'???':b.name.toUpperCase()}</b></div>`).join('');
+  document.querySelectorAll('.card')[9].style.background='#c9352c';
+}
+function draw(cv,place,sprites){const c=cv.getContext('2d');c.imageSmoothingEnabled=false;c.drawImage(MC.backdrop(place),0,0);for(const[id,m,x,y,flip]of sprites){const s=MC.sprite(id,m);c.save();if(flip){c.translate(x+s.width,y);c.scale(-1,1);c.drawImage(s,0,0)}else c.drawImage(s,x,y);c.restore()}}
+window.render=(f)=>{
+  const b=f/B,on=(id,a,z)=>{$(id).style.display=b>=a&&b<z?'':'none'};
+  on('#hook',0,8);on('#brand',8,16);on('#rivals',16,28);on('#end',80,999);
+  if(b<8){
+    const inn=st(f/8,4),shake=f>=8&&f<16?(f%4<2?1:-1):0;
+    draw($('#hc'),'corner',[['cfo','angry',Math.round(64+(1-inn)*170),10+shake+(f%16<8&&f>16&&f<60?1:0)]]);
+    const t='“LOSE ONE CLIENT AND YOU CAN CLEAR YOUR DESK.”';$('#hook p').textContent=t.slice(0,Math.max(0,(f-6)*2));
+  }else if(b<16){
+    draw($('#bc'),'street',[]);const g=f-96,L=$('#brand .logo'),y=g<9?[-700,-420,-160,90,60][Math.floor(g/2)]:70;
+    L.style.cssText=`width:1340px;left:290px;top:${y}px`;$('#brand .plate').style.visibility=g>=24?'':'hidden';
+  }else if(b<28){
+    document.querySelectorAll('.card').forEach((c,i)=>{const g=f-(16+i*.5+.5)*B;c.style.visibility=g>=0?'':'hidden';c.style.transform=g<2?'translateY(60px)':g<4?'translateY(-14px)':''});
+    $('#rivals h2').innerHTML=b<22?'NINE RIVALS WANT YOUR NINE CLIENTS.':'WIN A RACE TO KEEP EACH ONE.';
+  }else if(b>=80){
+    const g=f-960;draw($('#ec'),b<84?'corner':'street',b<84?[['you','hurt',14,44,0]].concat([['cfo','angry',122,30]]):[]);
+    $('#q').style.display=b<84?'':'none';const L=$('#end .logo'),h=g-48;
+    L.style.cssText=`width:1005px;left:457px;top:${[-500,-200,90,50][Math.min(3,Math.floor(h/2))]}px;display:${b<84?'none':''}`;
+    $('#url').style.display=b>=86?'':'none';
+  }
+  const c=CAP.filter((x)=>b>=x[0]).pop();
+  if(c){$('#num').textContent=c[1];$('#strip h2').textContent=c[2];$('#strip p').textContent=c[3];const g=f-c[0]*B;$('#strip').lastElementChild.style.transform=g<2?'translateX(40px)':g<4?'translateX(16px)':''}
+  const cuts=[8,28,40,60,64,80,84];const k=cuts.map((x)=>f-x*B).find((x)=>x>=0&&x<3);$('#flash').style.display=k===undefined?'none':'';$('#flash').style.opacity=[.85,.5,.2][k]??0;
+};
+</script>
